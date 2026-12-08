@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_idea"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_new_short"
+        android:shortcutLongLabel="@string/shortcut_new_long">
+        <intent
+            android:action="app.slipway.kanban.NEW"
+            android:targetPackage="app.slipway.kanban"
+            android:targetClass="app.slipway.kanban.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="focus"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_focus"
+        android:shortcutShortLabel="@string/shortcut_focus_short"
+        android:shortcutLongLabel="@string/shortcut_focus_long">
+        <intent
+            android:action="app.slipway.kanban.FOCUS"
+            android:targetPackage="app.slipway.kanban"
+            android:targetClass="app.slipway.kanban.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="board"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_board"
+        android:shortcutShortLabel="@string/shortcut_board_short"
+        android:shortcutLongLabel="@string/shortcut_board_long">
+        <intent
+            android:action="app.slipway.kanban.BOARD"
+            android:targetPackage="app.slipway.kanban"
+            android:targetClass="app.slipway.kanban.MainActivity" />
+    </shortcut>
+</shortcuts>

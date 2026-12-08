@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Slipway</string>
+    <string name="share_label">Add to Slipway</string>
+    <string name="shortcut_new_short">New idea</string>
+    <string name="shortcut_new_long">New app idea</string>
+    <string name="shortcut_focus_short">Focus</string>
+    <string name="shortcut_focus_long">What to work on</string>
+    <string name="shortcut_board_short">Board</string>
+    <string name="shortcut_board_long">Pipeline board</string>
+    <string name="saved">Saved</string>
+    <string name="save_failed">Could not save the file</string>
+    <string name="no_app">No app available for that</string>
+</resources>

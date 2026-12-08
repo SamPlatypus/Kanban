@@ -1,0 +1,14 @@
+{
+  "name": "slipway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline, Android-first kanban for a solo app studio: track every app from idea to launch.",
+  "scripts": {
+    "start": "node scripts/serve.cjs",
+    "test": "node tests/e2e.cjs",
+    "apk": "cd android && ./gradlew assembleDebug"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}

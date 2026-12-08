@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Slipway — Studio Pipeline</title>
+  <meta name="description" content="Offline kanban for a solo app studio: track every app from idea to launch.">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="color-scheme" content="dark light">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="topbar" id="topbar">
+      <div class="topbar-title">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div class="titles">
+          <div class="view-title" id="viewTitle">Board</div>
+          <div class="studio-name" id="studioName"></div>
+        </div>
+      </div>
+      <div class="search-wrap" id="searchWrap" hidden>
+        <input id="searchInput" type="search" placeholder="Search apps, tags, notes…" autocomplete="off" enterkeyhint="search" aria-label="Search">
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="searchBtn" aria-label="Search"></button>
+        <button class="icon-btn" id="filterBtn" aria-label="Filter"></button>
+      </div>
+    </header>
+    <div class="filterbar" id="filterbar" hidden></div>
+    <main id="view" class="view" tabindex="-1"></main>
+    <button class="fab" id="fab" aria-label="Add app"></button>
+    <nav class="bottomnav" id="nav" aria-label="Main"></nav>
+  </div>
+  <div id="overlays"></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <noscript>Slipway needs JavaScript to run.</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
