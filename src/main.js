@@ -1227,6 +1227,15 @@ class App {
   }
 
   registerServiceWorker() {
+    // In a sandboxed frame even reading navigator.serviceWorker can throw.
+    try {
+      this._registerServiceWorker();
+    } catch {
+      this.swState = 'unsupported';
+    }
+  }
+
+  _registerServiceWorker() {
     if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) {
       this.swState = 'unsupported';
       return;
