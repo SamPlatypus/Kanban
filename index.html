@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Studio Brain Map</title>
+<meta name="claude:search" content="A force-directed network map of a solo science app studio: 31 apps as glowing nodes coloured and shaped by domain (astronomy, earth and climate, life sciences, physics, mathematics), linked by the datasets, APIs, libraries and frameworks they share. Tap an app to see a ripple of every app a change would affect, drag nodes, pinch to zoom, search, filter, freeze or reheat the layout. Works offline as an installable app; resembles a star chart or a mind map.">
+<meta name="description" content="A mobile-first, offline network map of a solo app studio: apps linked by shared data and tech, with ripple-impact view.">
+<meta name="theme-color" content="#0b0e14">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Brain Map">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles/app.css">
+<script type="module" src="src/main.js"></script>
+</head>
+<body>
+<div id="app" class="app">
+  <canvas id="graph" class="graph" tabindex="0" role="img" aria-label="Network map of the studio's apps. Use the Apps list for a table of every app."></canvas>
+
+  <header class="topbar" id="topbar">
+    <div class="search" role="search">
+      <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+      <input id="q" type="search" placeholder="Search apps, data, tech" aria-label="Search apps, data and tech" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false">
+      <span id="q-count" class="q-count" aria-live="polite"></span>
+      <button id="q-clear" class="q-clear" type="button" aria-label="Clear search" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+    </div>
+    <ul id="results" class="results" role="listbox" aria-label="Search results" hidden></ul>
+    <div id="filters" class="filters" role="group" aria-label="Show or hide domains and stages"></div>
+    <div id="banner" class="banner" hidden></div>
+  </header>
+
+  <nav class="dock" id="dock" aria-label="Map controls">
+    <button id="btn-ripple" type="button" aria-pressed="true" title="Ripple on tap (P)"></button>
+    <button id="btn-heat" type="button" title="Reheat layout (R)"></button>
+    <button id="btn-freeze" type="button" aria-pressed="false" title="Freeze layout (Space)"></button>
+    <button id="btn-fit" type="button" title="Fit to screen (0)"></button>
+    <button id="btn-list" type="button" aria-pressed="false" title="Apps list (L)"></button>
+    <button id="btn-more" type="button" aria-pressed="false" title="Layers, physics and data (,)"></button>
+  </nav>
+
+  <section id="sheet" class="sheet" aria-labelledby="sheet-title" data-size="peek" hidden>
+    <button class="grip" id="grip" type="button" aria-label="Expand panel"><span></span></button>
+    <div class="sheet-body" id="sheet-body"></div>
+  </section>
+
+  <div id="tip" class="tip" role="tooltip" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="hud" class="hud" aria-hidden="true" hidden></div>
+  <div id="announce" class="sr-only" aria-live="polite"></div>
+
+  <noscript><p class="noscript">Studio Brain Map needs JavaScript to draw the network.</p></noscript>
+</div>
+</body>
+</html>
