@@ -74,6 +74,10 @@ export function emptyState() {
     schema: SCHEMA_VERSION,
     settings: defaultSettings(),
     stages: defaultStages(),
+    // Optional, shared with the Network view (see netdata.js): subject areas and shared assets.
+    // Apps may carry domain, deps, next and progress to match.
+    domains: [],
+    deps: [],
     apps: [],
     meta: { createdAt: Date.now(), lastBackupAt: 0, onboarded: false },
   };
@@ -309,6 +313,7 @@ export function applyStageChange(state, app, toId) {
   app.stage = toId;
   app.stageAt = Date.now();
   logEvent(app, { type: 'stage', from, to: toId });
+  delete app.progress; // a manual value from the Network view is for the stage it was set in
   if (state.settings.autoTemplates) ensureChecklist(app, to);
   if (to.done) { if (!app.launchedAt) app.launchedAt = Date.now(); app.focus = false; stopTimer(app); }
   else if (stageById(state, from)?.done) app.launchedAt = null;

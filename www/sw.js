@@ -1,6 +1,7 @@
 // Slipway service worker: precache the app shell, serve it cache-first so the
-// app works fully offline. Bump VERSION on every release.
-const VERSION = 'slipway-v1.1.0';
+// app works fully offline. One worker serves both views: the board (this
+// folder) and the network map (network/). Bump VERSION on every release.
+const VERSION = 'slipway-v1.2.0';
 const SHELL = [
   './',
   'index.html',
@@ -20,10 +21,37 @@ const SHELL = [
   'js/settings.js',
   'js/io.js',
   'js/seed.js',
+  'js/netdata.js',
+  'js/network.js',
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/maskable-512.png',
+  // Network map (Studio Brain Map), shown by the Board / Network toggle
+  'network/index.html',
+  'network/manifest.webmanifest',
+  'network/styles/app.css',
+  'network/src/main.js',
+  'network/src/data/sample.js',
+  'network/src/data/stress.js',
+  'network/src/core/graph.js',
+  'network/src/core/host.js',
+  'network/src/core/quadtree.js',
+  'network/src/core/schema.js',
+  'network/src/core/search.js',
+  'network/src/core/simulation.js',
+  'network/src/core/store.js',
+  'network/src/view/camera.js',
+  'network/src/view/encoding.js',
+  'network/src/view/input.js',
+  'network/src/view/renderer.js',
+  'network/src/ui/dom.js',
+  'network/src/ui/panels.js',
+  'network/icons/icon.svg',
+  'network/icons/icon-192.png',
+  'network/icons/icon-512.png',
+  'network/icons/icon-maskable-512.png',
+  'network/icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (e) => {
@@ -38,7 +66,8 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
-self.addEventListener('message', (e) => { if (e.data === 'skipWaiting') self.skipWaiting(); });
+// 'skip-waiting' is what the network map sends when it is opened on its own.
+self.addEventListener('message', (e) => { if (e.data === 'skipWaiting' || e.data === 'skip-waiting') self.skipWaiting(); });
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -46,8 +75,10 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
-    // App shell for every navigation (incl. ?action=new, ?share=1 …)
-    e.respondWith(caches.match('index.html').then((r) => r || fetch(req)));
+    // The network map's page for network/ (also its frame inside the board);
+    // the app shell for every other navigation (incl. ?action=new, ?share=1 …)
+    const map = url.pathname.startsWith(new URL('network/', self.registration.scope).pathname);
+    e.respondWith(caches.match(map ? 'network/index.html' : 'index.html').then((r) => r || fetch(req)));
     return;
   }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {

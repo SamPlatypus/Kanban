@@ -1,5 +1,7 @@
 // Studio Brain Map: controller. Owns the data, the simulation, the camera and
 // the frame loop, and wires the DOM (search, filters, dock, sheet) to them.
+// Inside Slipway it shows the board's apps (source 'shared', see core/host.js);
+// opened on its own it shows its sample studio or imported data.
 
 import { SAMPLE } from './data/sample.js';
 import { stressDataset } from './data/stress.js';
@@ -8,6 +10,7 @@ import { Simulation } from './core/simulation.js';
 import { buildIndex, search } from './core/search.js';
 import { validateDataset } from './core/schema.js';
 import { Store, datasetKey, DEFAULT_SETTINGS } from './core/store.js';
+import { boardHost, shapeKey } from './core/host.js';
 import { Camera } from './view/camera.js';
 import { Renderer, HOP_MS } from './view/renderer.js';
 import { Input } from './view/input.js';
@@ -30,6 +33,7 @@ class App {
     };
     this.store = new Store();
     this.settings = this.store.settings;
+    this.host = boardHost();
     this.camera = new Camera();
     this.renderer = new Renderer(this.el.canvas);
     this.frozen = false;
@@ -92,6 +96,7 @@ class App {
     const params = new URLSearchParams(location.search);
     const stressN = parseInt(params.get('stress') ?? '', 10);
     if (stressN > 0) return this.loadDataset(stressDataset(clamp(stressN, 10, 5000)), 'stress');
+    if (this.host) return this.connectBoard();
     if (this.store.customData) {
       const v = validateDataset(this.store.customData);
       if (v.ok) return this.loadDataset(v.data, 'custom');
@@ -103,7 +108,7 @@ class App {
     this.source = source;
     this.data = data;
     this.dkey = datasetKey(data);
-    if (source !== 'stress') {
+    if (source !== 'stress' && source !== 'shared') {
       for (const a of data.apps) {
         const e = this.store.edits[this.dkey + ':' + a.id];
         if (e && STAGES.includes(e.stage)) {
@@ -240,6 +245,7 @@ class App {
 
   setStage(i, stage, progress, { quiet = false } = {}) {
     const a = this.graph.nodes[i].app;
+    if (this.source === 'shared') return this.setSharedStage(a, stage, progress, quiet);
     a.stage = stage;
     a.progress = clamp(Math.round(progress), 0, 100);
     if (this.source !== 'stress') {
@@ -260,6 +266,11 @@ class App {
   }
 
   clearEdits() {
+    if (this.source === 'shared') {
+      const n = this.host.clearProgress();
+      this.toast(n ? `Cleared ${plural(n, 'manual progress value')}` : 'No manual progress to clear');
+      return;
+    }
     const prefix = this.dkey + ':';
     let n = 0;
     for (const k of Object.keys(this.store.edits)) if (k.startsWith(prefix)) { delete this.store.edits[k]; n++; }
@@ -269,7 +280,8 @@ class App {
   }
 
   reloadSource() {
-    if (this.source === 'custom' && this.store.customData) this.loadDataset(clone(this.store.customData), 'custom');
+    if (this.source === 'shared') this.loadShared();
+    else if (this.source === 'custom' && this.store.customData) this.loadDataset(clone(this.store.customData), 'custom');
     else if (this.source === 'stress') this.loadDataset(stressDataset(this.data.apps.length), 'stress');
     else this.loadDataset(clone(SAMPLE), 'sample');
   }
@@ -287,7 +299,13 @@ class App {
       return { ok: false, errors: [`Not valid JSON: ${err.message}`], warnings: [] };
     }
     const v = validateDataset(parsed);
-    if (v.ok) {
+    if (v.ok && this.host) {
+      // Inside the board an import adds its apps to the board, so both views get them.
+      const r = this.host.importDataset(v.data);
+      v.note = `Added ${plural(r.added, 'app')} to the board${r.updated ? `, updated ${plural(r.updated, 'app')} already there` : ''}.`;
+      if (this.source !== 'shared') this.loadShared();
+      this.toast(v.note);
+    } else if (v.ok) {
       this.store.customData = v.data;
       this.store.save(true);
       this.loadDataset(clone(v.data), 'custom');
@@ -321,6 +339,7 @@ class App {
   }
 
   restoreSample() {
+    if (this.host) return this.loadShared();
     this.store.customData = null;
     this.store.save(true);
     this.loadDataset(clone(SAMPLE), 'sample');
@@ -331,13 +350,144 @@ class App {
     const prev = this.source;
     this.loadDataset(stressDataset(n), 'stress');
     this.toast(`Stress test: ${n} apps (not saved)`, {
-      action: { label: 'Back', fn: () => (prev === 'custom' && this.store.customData ? this.loadDataset(clone(this.store.customData), 'custom') : this.loadDataset(clone(SAMPLE), 'sample')) },
+      action: { label: 'Back', fn: () => (this.host ? this.loadShared() : prev === 'custom' && this.store.customData ? this.loadDataset(clone(this.store.customData), 'custom') : this.loadDataset(clone(SAMPLE), 'sample')) },
       ms: 6000,
     });
   }
 
   dataSourceLabel() {
+    if (this.source === 'shared') return 'From the board';
     return this.source === 'custom' ? 'Imported' : this.source === 'stress' ? 'Stress test' : 'Sample studio';
+  }
+
+  // ── Shared data (inside Slipway) ─────────────────────────────
+
+  /** Show the board's apps and follow every change made to them, in either view. */
+  connectBoard() {
+    this.loadShared();
+    this.unsubscribe = this.host.subscribe(() => this.syncShared());
+    window.addEventListener('pagehide', () => this.unsubscribe?.(), { once: true });
+    // "Show on network map" on the board: once now, and whenever the board asks again.
+    const reveal = () => {
+      const id = this.host.takeReveal?.();
+      if (id) requestAnimationFrame(() => this.revealApp(id));
+    };
+    window.addEventListener('slipway:reveal', reveal);
+    reveal();
+  }
+
+  sharedData() {
+    const v = validateDataset(this.host.dataset());
+    if (!v.ok) console.warn('Board data could not be mapped:', v.errors.join(' '));
+    return v;
+  }
+
+  loadShared() {
+    const v = this.sharedData();
+    if (v.ok) this.loadDataset(v.data, 'shared');
+    else if (!this.graph) this.loadDataset({ version: 1, title: '', domains: [], deps: [], apps: [] }, 'shared');
+  }
+
+  /** The board changed: update in place, or rebuild when apps, domains or deps changed. */
+  syncShared() {
+    if (this.source !== 'shared') return; // a stress test is showing; Back picks the board up again
+    const v = this.sharedData();
+    if (!v.ok) return;
+    if (shapeKey(v.data) === shapeKey(this.data)) this.patchShared(v.data);
+    else this.reshapeShared(v.data);
+  }
+
+  /** Same graph, new names, stages or progress: no relayout, no camera move. */
+  patchShared(next) {
+    const d = this.data;
+    d.title = next.title;
+    next.domains.forEach((x, k) => Object.assign(d.domains[k], x));
+    next.deps.forEach((x, k) => Object.assign(d.deps[k], x));
+    next.apps.forEach((a, k) => Object.assign(d.apps[k], a));
+    const before = this.active.slice();
+    this.computeActive();
+    if (this.active.some((v, i) => v !== before[i])) {
+      this.sim.setActive(this.active);
+      this.heat(0.5);
+    }
+    this.index = buildIndex(this.graph);
+    this.reachCache = null;
+    if (this.selected >= 0 && !this.active[this.selected]) this.clearSelection();
+    if (this.rip) this.startRipple(this.rip.source, { quiet: true });
+    this.buildFilters();
+    if (this.query) this.setQuery(this.query);
+    this.updateBanner();
+    this.refreshSheet();
+    this.request();
+  }
+
+  /** Apps, domains or deps changed: rebuild, keeping every app that stays where it was. */
+  reshapeShared(next) {
+    const old = this.graph;
+    const positions = {};
+    const pinned = [];
+    if (old && this.sim) {
+      for (const nd of old.nodes) {
+        positions[nd.id] = [this.sim.x[nd.index], this.sim.y[nd.index]];
+        if (this.pinned[nd.index]) pinned.push(nd.id);
+      }
+      // A new app starts beside the apps it shares deps with (or its domain), so nothing jumps.
+      const centre = (ids) => {
+        const pts = ids.map((id) => positions[id]).filter(Boolean);
+        if (!pts.length) return null;
+        return [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+      };
+      const all = centre(Object.keys(positions)) ?? [0, 0];
+      for (const a of next.apps) {
+        if (positions[a.id]) continue;
+        const peers = a.deps.flatMap((dep) => (old.depUsers.get(dep) ?? []).map((i) => old.nodes[i].id));
+        const kin = old.nodes.filter((nd) => nd.app.domain === a.domain).map((nd) => nd.id);
+        const [x, y] = centre(peers) ?? centre(kin) ?? all;
+        positions[a.id] = [x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 30];
+      }
+      this.store.saveLayout(datasetKey(next), { positions, pinned, at: Date.now() });
+    }
+    const keepCamera = !this.autoFit && this.camera ? { x: this.camera.x, y: this.camera.y, k: this.camera.k } : null;
+    const selectedId = this.selected >= 0 ? old.nodes[this.selected].id : null;
+    const withRipple = !!this.rip && this.rip.source.type === 'app';
+    this.loadDataset(next, 'shared');
+    if (old && this.sim.n) this.sim.alpha = Math.max(this.sim.alpha, 0.3); // let the new links settle
+    if (keepCamera) {
+      this.camera.animateTo(keepCamera, 0);
+      this.autoFit = false;
+    }
+    const nd = selectedId ? this.graph.byId.get(selectedId) : null;
+    if (nd && this.active[nd.index]) this.select(nd.index, { ripple: withRipple });
+  }
+
+  /** Select an app the board asked to see ("Show on network map"). */
+  revealApp(id) {
+    const nd = this.graph?.byId.get(id);
+    if (!nd) return false;
+    if (!this.active[nd.index]) {
+      this.toast(`${nd.app.name} is hidden by a filter`);
+      return false;
+    }
+    this.select(nd.index, { focus: true });
+    return true;
+  }
+
+  /** Stage and progress live on the board: preview here, write through, and let the sync redraw. */
+  setSharedStage(a, stage, progress, quiet) {
+    const pct = clamp(Math.round(progress), 0, 100);
+    if (quiet) {
+      a.progress = pct; // live slider preview
+      this.request();
+      return;
+    }
+    if (stage === a.stage) {
+      if (stage === 'building') this.host.setProgress(a.id, pct);
+      return;
+    }
+    Promise.resolve(this.host.setStage(a.id, stage)).then((moved) => {
+      if (!moved) this.refreshSheet(); // cancelled on the board: show the stage it still has
+      else if (this.settings.hiddenStages.includes(stage)) this.toast(`${a.name} is now ${STAGE_LABEL[stage].toLowerCase()}, which is hidden by a filter`);
+    });
   }
 
   // ── Layout persistence ───────────────────────────────────────
@@ -732,6 +882,7 @@ class App {
 
   resize() {
     const r = this.el.app.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return; // hidden (the board is showing): keep the last size
     const n = this.sim?.n ?? 0;
     const dpr = Math.min(window.devicePixelRatio || 1, n > 1500 ? 1.5 : 2);
     this.renderer.resize(r.width, r.height, dpr);
@@ -1145,6 +1296,7 @@ class App {
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (this.host && /^[nN1-5]$/.test(e.key) && this.host.key?.(e.key)) { e.preventDefault(); return; }
       const onButton = t instanceof HTMLButtonElement || (t instanceof HTMLElement && t.closest('button, a, summary, [role="switch"], tr'));
       const pan = 70;
       switch (e.key) {
@@ -1236,12 +1388,17 @@ class App {
   }
 
   _registerServiceWorker() {
+    if (this.host) {
+      // The board page owns the service worker, which caches both views.
+      this.swState = this.host.offlineState?.() ?? 'unsupported';
+      return;
+    }
     if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) {
       this.swState = 'unsupported';
       return;
     }
     navigator.serviceWorker
-      .register('./sw.js')
+      .register('../sw.js') // Slipway's worker, which precaches this map too
       .then((reg) => {
         this.swState = navigator.serviceWorker.controller || reg.active ? 'ready' : 'installing';
         reg.addEventListener('updatefound', () => {
@@ -1272,7 +1429,9 @@ class App {
   }
 
   offlineDetail() {
-    const store = this.store.available ? 'Your layout, pins, stage edits and settings are saved on this device.' : 'This browser blocks storage here, so changes last until the page closes.';
+    if (this.host) this.swState = this.host.offlineState?.() ?? 'unsupported';
+    const kept = this.host ? 'Your layout, pins and settings are saved on this device; apps, stages and progress are saved with the board.' : 'Your layout, pins, stage edits and settings are saved on this device.';
+    const store = this.store.available ? kept : 'This browser blocks storage here, so changes last until the page closes.';
     if (this.swState === 'ready') return `Saved for offline use: the app opens and works without a connection. ${store}`;
     if (this.swState === 'installing') return `Saving for offline use… ${store}`;
     if (this.swState === 'unsupported') return `Offline install isn't available in this view; open the app from its own address to install it. ${store}`;

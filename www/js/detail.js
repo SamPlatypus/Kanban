@@ -6,13 +6,17 @@ import {
 import {
   PRIORITIES, SWATCHES, EMOJIS, stageById, stageIndex, progress, iceScore, testInfo, totalMinutes, fmtMinutes, fmtDate,
   fmtDateTime, fmtClock, ymd, uid, logEvent, touch, suggestPackageId, validPackageId, isLaunched, daysInStage, dueInfo,
-  stageDurations, DAY, ago, assignees, joinAssignees, VERIFY, emptyVerification, filePaths,
+  stageDurations, DAY, ago, assignees, joinAssignees, VERIFY, emptyVerification, filePaths, nextTask,
 } from './model.js';
 import {
   moveApp, toggleFocus, togglePause, toggleBlocked, toggleTimer, archiveApp, restoreApp, deleteApp, duplicateApp, applyTemplate,
 } from './actions.js';
 import { allTags } from './filters.js';
 import { shareText, appToMarkdown } from './io.js';
+import {
+  domainOf, depsOf, linkedApps, domainColor, slugId, netStage, netProgress, DEP_KINDS, DEP_KIND_NAMES, DEP_KIND_LABEL, NET_STAGES,
+} from './netdata.js';
+import { revealOnMap } from './network.js';
 
 let current = null; // { id, page, unsub, openPanels:Set, timerInt }
 
@@ -75,6 +79,7 @@ function render(ctx) {
     !stage.done || app.test.startedAt ? panel(ctx, 'test', 'users', 'Closed testing', testSummary(state, app), testPanel(state, app)) : null,
     panel(ctx, 'launch', 'rocket', 'Launch & metrics', isLaunched(state, app) ? `Launched ${fmtDate(app.launchedAt)}` : 'Not launched', launchPanel(state, app)),
     panel(ctx, 'repo', 'branch', 'Repository & files', repoSummary(app), repoPanel(app)),
+    panel(ctx, 'network', 'network', 'Network map', networkSummary(state, app), networkPanel(state, app)),
     panel(ctx, 'links', 'link', 'Links', app.links.length ? `${app.links.length}` : '', linksPanel(ctx, app)),
     panel(ctx, 'notes', 'note', 'Notes', app.notes ? `${app.notes.length} chars` : '', notesPanel(app)),
     panel(ctx, 'time', 'timer', 'Time', fmtMinutes(totalMinutes(app)), timePanel(ctx, app)),
@@ -399,6 +404,112 @@ function repoPanel(app) {
       h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start;margin-top:6px' },
         h('div', { class: 'hint' }, 'Local file references, one per line. Slipway only stores the text; it never opens or uploads files.'),
         copy(() => fp.value, 'file paths'))));
+}
+
+// ---------------- Network map ----------------
+function networkSummary(state, app) {
+  const n = depsOf(state, app).length;
+  return [domainOf(state, app)?.name, n ? `${n} asset${n > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
+}
+/** Domain, shared assets and next step: the fields the Network view draws, edited here like any other. */
+function networkPanel(state, app) {
+  const NEW = '__new';
+  const color = domainColor(state, app);
+  const dom = h('select', { class: 'select', 'aria-label': 'Domain' },
+    h('option', { value: '' }, 'No domain'),
+    state.domains.map(d => h('option', { value: d.id, selected: d.id === app.domain }, d.name)),
+    h('option', { value: NEW }, 'New domain…'));
+  dom.addEventListener('change', async () => {
+    if (dom.value !== NEW) { change(app.id, a => { if (dom.value) a.domain = dom.value; else delete a.domain; }); return; }
+    const name = (await promptDialog({ title: 'New domain', label: 'Name', placeholder: 'e.g. Health & fitness', confirm: 'Add' }))?.trim();
+    if (!name) { dom.value = find(app.id)?.domain || ''; return; }
+    change(app.id, (a, s) => {
+      const found = s.domains.find(d => d.name.toLowerCase() === name.toLowerCase());
+      const d = found || { id: slugId(name, new Set(s.domains.map(x => x.id))), name: name.slice(0, 60) };
+      if (!found) s.domains.push(d);
+      a.domain = d.id;
+    });
+  });
+
+  const mine = depsOf(state, app);
+  const others = state.deps.filter(d => !(app.deps || []).includes(d.id));
+  const add = h('select', { class: 'select', 'aria-label': 'Add a shared asset' },
+    h('option', { value: '' }, 'Add a shared asset…'),
+    DEP_KINDS.map(k => { const list = others.filter(d => d.kind === k); return list.length ? h('optgroup', { label: DEP_KIND_LABEL[k] }, list.map(d => h('option', { value: d.id }, d.name))) : null; }),
+    h('option', { value: NEW }, 'New asset…'));
+  add.addEventListener('change', async () => {
+    const v = add.value;
+    if (v && v !== NEW) { change(app.id, a => { a.deps = [...new Set([...(a.deps || []), v])]; }); return; }
+    add.value = '';
+    if (!v) return;
+    const d = await newAssetSheet();
+    if (!d) return;
+    change(app.id, (a, s) => {
+      const found = s.deps.find(x => x.name.toLowerCase() === d.name.toLowerCase());
+      const dep = found || { id: slugId(d.name, new Set(s.deps.map(x => x.id))), ...d };
+      if (!found) s.deps.push(dep);
+      a.deps = [...new Set([...(a.deps || []), dep.id])];
+    });
+  });
+
+  const links = linkedApps(state, app);
+  const next = h('input', { class: 'input', value: app.next || '', placeholder: nextTask(app)?.text || 'What happens next', 'aria-label': 'Next step', dataset: { focusKey: 'net-next' } });
+  const saveNext = debounce(() => edit(app.id, a => { const v = next.value.trim(); if (v) a.next = v; else delete a.next; }), 350);
+  next.addEventListener('input', saveNext);
+  next.addEventListener('change', () => saveNext.flush());
+  next.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); next.blur(); } });
+
+  const stage = netStage(state, app);
+  const manual = stage === 'building' && Number.isFinite(app.progress);
+  return h('div', null,
+    h('div', { class: 'field' },
+      h('label', null, color ? h('span', { class: 'net-dot', style: { '--c': color }, 'aria-hidden': 'true' }) : null, 'Domain'), dom,
+      h('div', { class: 'hint' }, 'Colour and shape on the map. Up to 8 domains get their own; more share one.')),
+    h('div', { class: 'field' }, h('div', { class: 'field-label' }, 'Shared assets'),
+      mine.length ? h('div', { class: 'chips', style: 'margin-bottom:8px' }, mine.map(d => h('button', {
+        class: 'chip on', title: [DEP_KIND_NAMES[d.kind], d.note].filter(Boolean).join(': '), 'aria-label': `Remove ${d.name}`,
+        onclick: () => change(app.id, a => { a.deps = (a.deps || []).filter(x => x !== d.id); }),
+      }, d.name, icon('close', 'xs x')))) : null,
+      add,
+      h('div', { class: 'hint' }, 'Data, APIs, libraries and frameworks this app uses. Apps that share one are linked on the map.')),
+    links.length ? h('div', { class: 'field' }, h('div', { class: 'field-label' }, `Linked to ${links.length} app${links.length > 1 ? 's' : ''}`),
+      h('div', { class: 'chips' }, links.slice(0, 8).map(x => h('button', { class: 'chip', title: `${x.shared} shared`, onclick: () => openDetail(x.app.id, { panel: 'network' }) },
+        `${x.app.emoji} ${x.app.name}`, x.shared > 1 ? ` ×${x.shared}` : ''))),
+      links.length > 8 ? h('div', { class: 'hint' }, `…and ${links.length - 8} more`) : null) : null,
+    h('div', { class: 'field' }, h('label', null, 'Next step'), next,
+      h('div', { class: 'hint' }, 'Shown on the map. Leave empty to use the next open exit criterion.')),
+    h('div', { class: 'field', style: 'margin-bottom:0' }, h('div', { class: 'field-label' }, 'On the map'),
+      h('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:wrap' },
+        h('span', null, app.archived ? 'Not shown (archived)' : `${NET_STAGES[stage]} · ${netProgress(state, app)}%${manual ? ' (set on the map)' : ''}`),
+        manual ? h('button', { class: 'btn small', onclick: () => change(app.id, a => { delete a.progress; }) }, 'Use checklist progress') : null),
+      app.archived ? null : h('button', { class: 'btn', style: 'margin-top:10px', onclick: () => revealOnMap(app.id) }, icon('network', 'sm'), 'Show on network map')));
+}
+function newAssetSheet() {
+  return new Promise((resolve) => {
+    let result = null;
+    let kind = 'library';
+    const name = h('input', { class: 'input', placeholder: 'e.g. Room database', autofocus: true, enterkeyhint: 'next', 'aria-label': 'Name' });
+    const note = h('input', { class: 'input', placeholder: 'What it is, in a line (optional)', enterkeyhint: 'done', 'aria-label': 'Note' });
+    const submit = () => {
+      if (!name.value.trim()) { name.focus(); return; }
+      result = { name: name.value.trim().slice(0, 80), kind, note: note.value.trim().slice(0, 300) };
+      sheet.close();
+    };
+    name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); note.focus(); } });
+    note.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    const sheet = openSheet({
+      title: 'New shared asset',
+      body: h('div', null,
+        h('div', { class: 'field' }, h('label', null, 'Name'), name),
+        h('div', { class: 'field' }, h('div', { class: 'field-label' }, 'Kind'), segmented(DEP_KINDS.map(k => ({ value: k, label: DEP_KIND_NAMES[k] })), kind, (v) => { kind = v; })),
+        h('div', { class: 'field' }, h('label', null, 'Note'), note)),
+      onClose: () => resolve(result),
+      footer: [
+        h('button', { class: 'btn ghost', onclick: () => sheet.close() }, 'Cancel'),
+        h('button', { class: 'btn primary', onclick: submit }, 'Add'),
+      ],
+    });
+  });
 }
 
 // ---------------- ICE ----------------

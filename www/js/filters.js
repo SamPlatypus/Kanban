@@ -1,6 +1,7 @@
 // Global search + filter state shared by Board and Apps views.
 import { h, icon, openSheet, chipToggles, clear } from './ui.js';
 import { PRIORITIES, dueInfo, isStale, testInfo, isLaunched, assignees } from './model.js';
+import { domainOf, depsOf } from './netdata.js';
 
 export const filter = { q: '', priorities: [], platforms: [], categories: [], tags: [], flags: [], assignees: [] };
 const UNASSIGNED = '__none';
@@ -30,7 +31,7 @@ export function matches(state, app) {
   const q = filter.q.trim().toLowerCase();
   if (q) {
     const hay = [app.name, app.tagline, app.category, app.packageId, app.notes, app.monetization, ...(app.tags || []), ...(app.platforms || []),
-      app.github, app.assignedTo, app.filePath, app.verification?.notes].join(' ').toLowerCase();
+      app.github, app.assignedTo, app.filePath, app.verification?.notes, app.next, domainOf(state, app)?.name, ...depsOf(state, app).map(d => d.name)].join(' ').toLowerCase();
     if (!q.split(/\s+/).every(w => hay.includes(w.replace(/^#/, '')))) return false;
   }
   if (filter.priorities.length && !filter.priorities.includes(app.priority)) return false;

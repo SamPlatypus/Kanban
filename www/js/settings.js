@@ -7,7 +7,7 @@ import { SWATCHES, SORTS, uid, ensureChecklist, emptyState, fmtDateTime, ago, de
 import { exportBackup, importBackup, exportCsv, shareText, boardToMarkdown } from './io.js';
 import { sampleState } from './seed.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; });
 
@@ -90,7 +90,7 @@ export function renderSettings(view, rerender) {
 
     h('div', { class: 'group-title' }, 'Start over'),
     h('div', { class: 'group' },
-      item({ ic: 'sparkle', t: 'Load sample studio', sub: 'Replace everything with 16 demo apps', onclick: loadSample }),
+      item({ ic: 'sparkle', t: 'Load sample studio', sub: 'Replace everything with 47 demo apps', onclick: loadSample }),
       item({ ic: 'trash', t: 'Erase all data', sub: 'A snapshot is kept first', danger: true, onclick: eraseAll })),
 
     h('div', { class: 'group-title' }, 'About'),
@@ -303,7 +303,7 @@ async function snapshotsSheet() {
 
 // ---------------- Danger zone ----------------
 async function loadSample() {
-  const ok = await confirmDialog({ title: 'Load sample studio?', message: 'Replaces your current data with 16 demo apps across every stage. A snapshot of your current data is saved first.', confirm: 'Load sample', danger: getState().apps.length > 0 });
+  const ok = await confirmDialog({ title: 'Load sample studio?', message: 'Replaces your current data with 47 demo apps across every stage, linked by their shared assets on the network map. A snapshot of your current data is saved first.', confirm: 'Load sample', danger: getState().apps.length > 0 });
   if (!ok) return;
   await snapshot('pre-sample-' + Date.now()).catch(() => {});
   const cur = getState();

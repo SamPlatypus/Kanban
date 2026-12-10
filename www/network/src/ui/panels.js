@@ -1,5 +1,7 @@
 // Sheet contents: app inspector, dependency view, apps table, settings.
 // Each builder returns a fresh element tree; the controller swaps it in.
+// With data shared from the board (app.source === 'shared'), stage edits move
+// the app's card and imports add apps to the board; the panels say so.
 
 import { h, icon, segmented, switchRow, rangeField } from './dom.js';
 import { glyph, domainColor } from '../view/encoding.js';
@@ -142,11 +144,13 @@ export function appPanel(app, i) {
   ));
 
   const pinned = !!app.pinned[i];
+  const shared = app.source === 'shared';
   frag.append(h('div', { class: 'actions' },
     h('button', { class: 'btn' + (ripOn ? '' : ' primary'), type: 'button', 'aria-pressed': String(ripOn), onclick: () => (ripOn ? app.clearRipple() : app.startRipple({ type: 'app', index: i })) },
       icon('ripple'), ripOn ? 'Hide ripple' : 'Show ripple'),
     h('button', { class: 'btn', type: 'button', onclick: () => app.focusNode(i) }, icon('target'), 'Center'),
     h('button', { class: 'btn', type: 'button', 'aria-pressed': String(pinned), onclick: () => app.togglePin(i) }, icon('pin'), pinned ? 'Unpin' : 'Pin'),
+    shared ? h('button', { class: 'btn', type: 'button', onclick: () => app.host.openDetails(a.id) }, icon('chevron'), 'Details') : null,
   ));
 
   if (ripOn) frag.append(rippleSection(app));
@@ -197,7 +201,9 @@ export function appPanel(app, i) {
       onChange: (v) => app.setStage(i, 'building', v),
     }));
   }
-  editor.append(h('p', { class: 'hint', text: app.store.available ? 'Changes are saved on this device.' : 'This browser blocks storage, so changes last until you close the page.' }));
+  editor.append(h('p', { class: 'hint', text: shared
+    ? 'Changing the stage moves its card on the board. Progress follows the card’s checklist until you set it here.'
+    : app.store.available ? 'Changes are saved on this device.' : 'This browser blocks storage, so changes last until you close the page.' }));
   frag.append(editor);
 
   frag.append(h('p', { class: 'foot', text: [a.started && `Started ${a.started}`, a.updated && `updated ${a.updated}`].filter(Boolean).join(', ') }));
@@ -371,9 +377,12 @@ export function settingsPanel(app) {
     showResult(msg, app.importJSON(await f.text()));
     file.value = '';
   });
+  const fromBoard = !!app.host;
   frag.append(h('section', { class: 'section' },
     h('h3', null, 'Your data', h('span', { class: 'aside', text: app.dataSourceLabel() })),
-    h('p', { class: 'hint', text: 'Swap the sample studio for your own apps. Same shape as the download.' }),
+    h('p', { class: 'hint', text: fromBoard
+      ? 'The map shows the apps on your board. Importing a dataset adds its apps to the board. Same shape as the download.'
+      : 'Swap the sample studio for your own apps. Same shape as the download.' }),
     h('div', { class: 'actions' },
       h('button', { class: 'btn small', type: 'button', onclick: () => app.downloadJSON() }, icon('download'), 'Download JSON'),
       h('button', { class: 'btn small', type: 'button', onclick: () => app.copyJSON() }, icon('copy'), 'Copy JSON'),
@@ -390,8 +399,8 @@ export function settingsPanel(app) {
     ),
     msg,
     h('div', { class: 'actions', style: { marginTop: '10px' } },
-      h('button', { class: 'btn small', type: 'button', onclick: () => app.clearEdits() }, 'Undo my stage edits'),
-      h('button', { class: 'btn small', type: 'button', onclick: () => app.restoreSample() }, 'Restore sample studio'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => app.clearEdits() }, fromBoard ? 'Clear manual progress' : 'Undo my stage edits'),
+      fromBoard ? null : h('button', { class: 'btn small', type: 'button', onclick: () => app.restoreSample() }, 'Restore sample studio'),
       h('button', { class: 'btn small', type: 'button', onclick: () => app.loadStress(800) }, 'Stress test: 800 apps'),
     ),
   ));
@@ -420,7 +429,7 @@ export function settingsPanel(app) {
 function showResult(msg, res) {
   msg.textContent = '';
   msg.className = 'msg' + (res.ok ? '' : ' err');
-  msg.append(res.ok ? `Loaded ${plural(res.data.apps.length, 'app')}.` : 'That data could not be loaded:');
+  msg.append(res.ok ? res.note ?? `Loaded ${plural(res.data.apps.length, 'app')}.` : 'That data could not be loaded:');
   const lines = res.ok ? res.warnings : res.errors;
   if (lines.length) {
     const ul = h('ul');

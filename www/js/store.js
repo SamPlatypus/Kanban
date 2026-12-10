@@ -1,6 +1,7 @@
 // Local-first persistence: IndexedDB (falls back to localStorage), debounced
 // writes, undo stack, daily rolling snapshots, cross-tab sync.
 import { emptyState, defaultSettings, emptyVerification, SCHEMA_VERSION, ymd, uid } from './model.js';
+import { cleanDomains, cleanDeps, cleanAppFields } from './netdata.js';
 
 const DB_NAME = 'slipway';
 const LS_KEY = 'slipway.state.v1';
@@ -89,6 +90,8 @@ export function migrate(raw) {
   if (!Number.isFinite(s.settings.dueSoonDays)) s.settings.dueSoonDays = ds.dueSoonDays;
   s.stages = Array.isArray(raw.stages) && raw.stages.length ? raw.stages.map(st => ({ wip: 0, hidden: false, done: false, criteria: [], color: '#8b7bff', ...st })) : base.stages;
   s.meta = { ...base.meta, ...(raw.meta || {}) };
+  s.domains = cleanDomains(raw.domains);
+  s.deps = cleanDeps(raw.deps);
   const stageIds = new Set(s.stages.map(x => x.id));
   s.apps = (Array.isArray(raw.apps) ? raw.apps : []).filter(a => a && a.id).map(a => normalizeApp(a, stageIds, s.stages[0].id));
   return s;
@@ -115,7 +118,7 @@ function normalizeApp(a, stageIds, firstStage) {
   out.time = { entries: [], running: null, ...(a.time || {}) };
   for (const k of ['tags', 'platforms', 'links', 'history']) if (!Array.isArray(out[k])) out[k] = [];
   if (typeof out.checklists !== 'object' || !out.checklists) out.checklists = {};
-  return out;
+  return cleanAppFields(out);
 }
 
 // ---------------- mutations ----------------

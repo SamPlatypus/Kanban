@@ -103,6 +103,7 @@ const P = {
   csv: '<rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M4 14.5h16M10 3.5v17"/>',
   bulk: '<path d="M4 8h12M4 12h8M4 16h12M18 13v6M15 16h6"/>',
   wip: '<path d="M4 12h3l2-5 4 10 2-5h5"/>',
+  network: '<circle cx="6" cy="6.5" r="2.5"/><circle cx="18" cy="9" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.45 7l7.1 1.5M6.6 8.9l1.8 6.7M16.2 10.8l-5.4 5.4"/>',
 };
 export function icon(name, cls = '') {
   const span = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

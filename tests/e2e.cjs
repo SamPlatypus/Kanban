@@ -1,6 +1,6 @@
 // End-to-end tests for Slipway, run in a phone-sized Chromium with touch input.
-// Usage:  npm test            (needs `npm i -D playwright && npx playwright install chromium`)
-//         SHOTS=1 npm test    (also writes screenshots to tests/screenshots/)
+// Usage:  npm run test:e2e            (needs `npm i -D playwright && npx playwright install chromium`)
+//         SHOTS=1 npm run test:e2e    (also writes screenshots to tests/screenshots/)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -52,7 +52,7 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     await shot('01-onboarding');
     await page.click('text=Explore a sample studio');
     await page.waitForSelector('.card');
-    assert(await page.locator('.card').count() === 15, 'expected 15 active cards');
+    assert(await page.locator('.card').count() === 46, 'expected 46 active cards');
     assert(await page.locator('.stage-tab').count() === 5, 'five stage tabs');
     await shot('02-board');
   });
@@ -156,7 +156,7 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     assert(!(await page.locator('#filterbar').isHidden()), 'filter bar visible');
     await page.click('#filterbar .chip:has-text("Clear")');
     await wait(200);
-    assert(await page.locator('.card').count() === 16, 'all back');
+    assert(await page.locator('.card').count() === 47, 'all back');
   });
 
   await test('focus view: tick a criterion on a pinned app', async () => {
@@ -200,6 +200,103 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     assert(await page.locator('.nav-item.active[data-view="board"]').count() === 1, 'board active');
   });
 
+  // ---- Network view: the dependency map, on the board's own data ----
+  const mapFrame = () => page.frame({ url: /\/network\/index\.html/ });
+  const boardApp = (name) => page.evaluate((n) => window.slipway.getState().apps.find(a => a.name === n), name);
+  const mapApp = (id) => mapFrame().evaluate((x) => { const nd = window.__brainmap.graph.byId.get(x); return nd && { ...nd.app }; }, id);
+
+  await test('top-bar toggle switches Board ⇄ Network on the same data', async () => {
+    assert(await page.locator('#viewToggle button[aria-pressed="true"]').getAttribute('data-view') === 'board', 'Board pressed on the board');
+    await page.click('#viewToggle button[data-view="network"]');
+    await page.waitForFunction(() => document.querySelector('iframe.netframe')?.contentWindow?.__brainmap?.graph?.nodes?.length > 0);
+    const map = await mapFrame().evaluate(() => ({ n: window.__brainmap.graph.nodes.length, source: window.__brainmap.source, domains: window.__brainmap.data.domains.map(d => d.name) }));
+    const active = await page.evaluate(() => window.slipway.getState().apps.filter(a => !a.archived).length);
+    assert(map.source === 'shared' && map.n === active, `map shows the board's ${active} active apps (got ${map.n})`);
+    assert(map.domains.length === 8 && map.domains[7] === 'No domain', 'seven domains, plus one for Zebra Budget, which has none: ' + map.domains);
+    assert(await page.locator('#viewToggle button[aria-pressed="true"]').getAttribute('data-view') === 'network', 'Network pressed');
+    assert(await page.locator('#view').isHidden() && await page.locator('#fab').isHidden() && await page.locator('#searchBtn').isHidden(), 'the map replaces the board, its FAB and search');
+    await wait(1500);
+    await shot('11-network');
+    await page.goBack();
+    await wait(300);
+    assert(await page.locator('#netview').isHidden() && await page.locator('.card').count() > 40, 'Back returns to the board');
+    await page.click('#viewToggle button[data-view="network"]');
+    await wait(300);
+    assert(await page.locator('#netview').isVisible() && await mapFrame().evaluate(() => window.__brainmap.graph.nodes.length) === active, 'the map is kept, not reloaded');
+  });
+
+  await test('a stage changed on the map moves the card, through the exit-criteria gate', async () => {
+    const f = mapFrame();
+    await f.fill('#q', 'Dice Night');
+    await f.press('#q', 'Enter');
+    await f.waitForSelector('#sheet:not([hidden]) .seg[aria-label="Stage"]');
+    await f.click('#sheet .seg[aria-label="Stage"] button:has-text("Done")');
+    await page.waitForSelector('.sheet.in:has-text("isn\'t done yet")'); // the board's own gate, over the map
+    await page.click('.sheet.in button:has-text("Move anyway")');
+    await wait(400);
+    assert((await boardApp('Dice Night')).stage === 'launched', 'card is in Launched');
+    assert((await mapApp('dice-night')).stage === 'done', 'map shows it done');
+    assert((await page.locator('#toasts').innerText()).includes('Dice Night launched'), 'launch toast with undo');
+    await f.click('#sheet .seg[aria-label="Stage"] button:has-text("In progress")');
+    await wait(400);
+    assert((await boardApp('Dice Night')).stage === 'build', 'back in progress = Build');
+  });
+
+  await test('progress set on the map is kept until the card changes stage', async () => {
+    const f = mapFrame();
+    await f.evaluate(() => { const m = window.__brainmap; m.setStage(m.graph.byId.get('orbit-garden').index, 'building', 55); });
+    await wait(200);
+    assert((await boardApp('Orbit Garden')).progress === 55 && (await mapApp('orbit-garden')).progress === 55, 'manual progress saved on the board');
+    await page.evaluate(() => window.slipway.getState()); // no-op
+    await f.evaluate(() => { const m = window.__brainmap; m.setStage(m.graph.byId.get('orbit-garden').index, 'planned', 0); });
+    await wait(300);
+    const a = await boardApp('Orbit Garden');
+    assert(a.stage === 'idea' && !('progress' in a), 'moving the card clears it');
+  });
+
+  await test('Details on the map opens the board page; edits there redraw the map', async () => {
+    const f = mapFrame();
+    await f.fill('#q', 'Hydra');
+    await f.press('#q', 'Enter');
+    await f.click('#sheet button:has-text("Details")');
+    await page.waitForSelector('.page.in details[data-key="network"][open]');
+    assert((await page.locator('.page.in details[data-key="network"] .chip.on').allTextContents()).join('|').includes('Jetpack Glance'), 'shared assets listed');
+    await page.click('.page.in details[data-key="network"] .chip.on:has-text("Health Connect")');
+    await page.selectOption('.page.in select[aria-label="Domain"]', 'productivity');
+    await wait(300);
+    const hy = await mapApp('hydra');
+    assert(!hy.deps.includes('health-connect') && hy.domain === 'productivity', 'map follows the board: ' + JSON.stringify(hy.deps));
+    await shot('12-network-panel');
+    await page.goBack();
+    await wait(300);
+    assert(await page.locator('.page.in').count() === 0 && await page.locator('#netview').isVisible(), 'Back closes the page over the map');
+  });
+
+  await test('Show on network map selects the app; board shortcuts work from the map', async () => {
+    await page.click('#viewToggle button[data-view="board"]');
+    await page.locator('.card', { hasText: 'Shift Clock' }).click();
+    await page.waitForSelector('.page.in');
+    await page.click('.page.in details[data-key="network"] summary');
+    await page.click('.page.in button:has-text("Show on network map")');
+    await page.waitForFunction(() => { const m = document.querySelector('iframe.netframe').contentWindow.__brainmap; return m.selected >= 0 && m.graph.nodes[m.selected].id === 'shift-clock'; });
+    assert(await page.locator('.page.in').count() === 0, 'page closed');
+    await mapFrame().focus('#graph');
+    await mapFrame().press('#graph', '2');
+    await wait(300);
+    assert(await page.locator('.nav-item.active[data-view="list"]').count() === 1 && await page.locator('#netview').isHidden(), '2 from the map opens Apps');
+    await page.goBack();
+    await wait(300);
+  });
+
+  await test('?view=network opens the map directly', async () => {
+    await page.goto(base + '?view=network');
+    await page.waitForSelector('body[data-ready]');
+    await page.waitForFunction(() => document.querySelector('iframe.netframe')?.contentWindow?.__brainmap?.graph?.nodes?.length > 0);
+    assert(await page.locator('#viewToggle button[aria-pressed="true"]').getAttribute('data-view') === 'network', 'network view');
+    await page.click('#viewToggle button[data-view="board"]');
+    await page.waitForSelector('.card');
+  });
+
   await test('settings: theme switch + stage editor', async () => {
     await page.click('.nav-item[data-view="settings"]');
     await page.waitForSelector('.group');
@@ -220,7 +317,8 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     backup = path.join(require('os').tmpdir(), 'slipway-test-backup.json');
     await dl.saveAs(backup);
     const data = JSON.parse(fs.readFileSync(backup, 'utf8'));
-    assert(data.app === 'slipway' && data.apps.length === 17, 'backup has 17 apps');
+    assert(data.app === 'slipway' && data.apps.length === 48, 'backup has 48 apps');
+    assert(data.domains.length === 7 && data.deps.length === 46, 'backup keeps the domains and shared assets');
   });
 
   await test('restore (replace) from backup after erasing', async () => {
@@ -236,7 +334,8 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     await page.click('.sheet.in .btn.primary'); // Replace all
     await wait(500);
     state = await page.evaluate(() => window.slipway.getState());
-    assert(state.apps.length === 17, 'restored 17 apps');
+    assert(state.apps.length === 48, 'restored 48 apps');
+    assert(state.domains.length === 7 && state.apps.find(a => a.name === 'Hydra').deps.includes('glance'), 'network fields restored');
   });
 
   await test('works offline after first load (service worker)', async () => {
@@ -398,13 +497,15 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     await dl.saveAs(file);
     const head = fs.readFileSync(file, 'utf8').replace(/^﻿/, '').split('\n')[0].split(',');
     assert(head[0] === 'Name' && head[21] === 'Revenue/mo', 'original 22 columns unchanged');
-    assert(JSON.stringify(head.slice(22)) === JSON.stringify(['Due status', 'Assigned to', 'GitHub', 'File paths', 'PM verification', 'Verified at', 'Verification notes']), 'new columns: ' + head.slice(22));
+    assert(JSON.stringify(head.slice(22)) === JSON.stringify(['Due status', 'Assigned to', 'GitHub', 'File paths', 'PM verification', 'Verified at', 'Verification notes', 'Domain', 'Shared assets']), 'new columns: ' + head.slice(22));
+    const hydra = fs.readFileSync(file, 'utf8').split('\n').find(l => l.startsWith('Hydra,'));
+    assert(hydra.endsWith(',Productivity & tools,Jetpack Glance; Room database; Reminder engine'), 'Hydra domain and assets, as edited on its page: ' + hydra.slice(-90));
   });
 
   await test('a backup from before these fields still restores', async () => {
     const old = JSON.parse(fs.readFileSync(backup, 'utf8'));
-    for (const a of old.apps) { delete a.github; delete a.assignedTo; delete a.filePath; delete a.verification; }
-    delete old.settings.team; delete old.settings.dueSoonDays;
+    for (const a of old.apps) { delete a.github; delete a.assignedTo; delete a.filePath; delete a.verification; delete a.domain; delete a.deps; delete a.next; delete a.progress; }
+    delete old.settings.team; delete old.settings.dueSoonDays; delete old.domains; delete old.deps;
     for (const k of ['assignee', 'verification', 'github', 'files']) delete old.settings.cardFields[k];
     const file = path.join(require('os').tmpdir(), 'slipway-test-v100.json');
     fs.writeFileSync(file, JSON.stringify(old));
@@ -414,11 +515,17 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     await page.click('.sheet.in .btn.primary'); // Replace all
     await wait(500);
     const state = await page.evaluate(() => window.slipway.getState());
-    assert(state.apps.length === 17, '17 apps');
+    assert(state.apps.length === 48, '48 apps');
+    assert(state.domains.length === 0 && state.deps.length === 0 && state.apps.every(a => !('domain' in a) && !('deps' in a)), 'network fields stay optional');
     assert(state.apps.every(a => a.github === '' && a.assignedTo === '' && a.filePath === '' && a.verification.status === ''), 'defaults filled');
     assert(state.settings.team.length === 4 && state.settings.dueSoonDays === 7, 'settings defaults filled');
     await page.click('.nav-item[data-view="board"]');
     assert(await page.locator('.card').count() > 10, 'board renders');
+    await page.click('#viewToggle button[data-view="network"]');
+    await wait(600);
+    const map = await mapFrame().evaluate(() => ({ n: window.__brainmap.graph.nodes.length, domains: window.__brainmap.data.domains.map(d => d.name) }));
+    assert(map.n === 47 && map.domains.join() === 'No domain', 'a board without domains still maps: ' + JSON.stringify(map));
+    await page.click('#viewToggle button[data-view="board"]');
   });
 
   // ---- Contract with the Android wrapper (window.SlipwayNative bridge) ----

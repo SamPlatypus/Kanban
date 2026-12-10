@@ -3,6 +3,7 @@
 import { getState, setState, snapshot, update, migrate } from './store.js';
 import { toast, confirmDialog } from './ui.js';
 import { ymd, stageById, progress, PRIORITIES, totalMinutes, iceScore, fmtDate, daysInStage, dueInfo, assignees, filePaths, VERIFY } from './model.js';
+import { mergeCatalogs, domainOf, depsOf } from './netdata.js';
 
 const native = () => window.SlipwayNative;
 
@@ -85,7 +86,7 @@ export function mergeStates(current, incoming) {
   }
   const stageIds = new Set(out.stages.map(s => s.id));
   for (const st of incoming.stages) if (!stageIds.has(st.id)) out.stages.push(st);
-  return out;
+  return mergeCatalogs(out, incoming);
 }
 
 // ---------------- CSV ----------------
@@ -96,7 +97,7 @@ const csvCell = (v) => {
 export function exportCsv() {
   const state = getState();
   const head = ['Name', 'Stage', 'Status', 'Priority', 'Pitch', 'Platforms', 'Category', 'Monetization', 'Effort', 'Tags', 'ICE', 'Target date', 'Version', 'Package ID', 'Stage checklist', 'Days in stage', 'Hours logged', 'Created', 'Launched', 'Installs', 'Rating', 'Revenue/mo',
-    'Due status', 'Assigned to', 'GitHub', 'File paths', 'PM verification', 'Verified at', 'Verification notes'];
+    'Due status', 'Assigned to', 'GitHub', 'File paths', 'PM verification', 'Verified at', 'Verification notes', 'Domain', 'Shared assets'];
   const rows = state.apps.map(a => {
     const p = progress(a);
     const status = a.archived ? 'Archived' : a.blocked ? 'Blocked' : a.paused ? 'Paused' : 'Active';
@@ -104,7 +105,8 @@ export function exportCsv() {
       iceScore(a), a.targetDate, a.version, a.packageId, p.total ? `${p.done}/${p.total}` : '', daysInStage(a), (totalMinutes(a) / 60).toFixed(1),
       ymd(a.createdAt), a.launchedAt ? ymd(a.launchedAt) : '', a.metrics.installs, a.metrics.rating, a.metrics.revenue,
       dueInfo(state, a)?.statusLabel || '', assignees(a).join('; '), a.github || '', filePaths(a).join('; '),
-      VERIFY[a.verification?.status]?.label || '', a.verification?.at ? ymd(a.verification.at) : '', a.verification?.notes || ''];
+      VERIFY[a.verification?.status]?.label || '', a.verification?.at ? ymd(a.verification.at) : '', a.verification?.notes || '',
+      domainOf(state, a)?.name || '', depsOf(state, a).map(d => d.name).join('; ')];
   });
   const csv = [head, ...rows].map(r => r.map(csvCell).join(',')).join('\n');
   downloadFile(`slipway-apps-${ymd()}.csv`, 'text/csv', '﻿' + csv);
@@ -118,6 +120,8 @@ export function appToMarkdown(state, app) {
   lines.push('', `**Stage:** ${st.name} (${daysInStage(app)}d) · **Priority:** ${PRIORITIES[app.priority - 1]?.name}${app.platforms.length ? ` · **Platforms:** ${app.platforms.join(', ')}` : ''}`);
   const facts = [app.packageId && `**Package:** \`${app.packageId}\``, app.version && `**Version:** ${app.version}`, app.targetDate && `**Target:** ${fmtDate(app.targetDate, { year: true })}`, app.category && `**Category:** ${app.category}`, app.monetization && `**Model:** ${app.monetization}`].filter(Boolean);
   if (facts.length) lines.push(facts.join(' · '));
+  const net = [domainOf(state, app) && `**Domain:** ${domainOf(state, app).name}`, depsOf(state, app).length && `**Shared assets:** ${depsOf(state, app).map(d => d.name).join(', ')}`].filter(Boolean);
+  if (net.length) lines.push(net.join(' · '));
   const due = dueInfo(state, app);
   const team = [assignees(app).length && `**Assigned to:** ${assignees(app).join(', ')}`, due && `**Due:** ${due.statusLabel} (${due.label})`].filter(Boolean);
   if (team.length) lines.push(team.join(' · '));

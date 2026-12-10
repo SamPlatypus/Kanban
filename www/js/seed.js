@@ -1,5 +1,55 @@
 // A realistic demo studio so every view has something to show.
+//
+// The combined sample: the board's 16 Android apps plus the 31 science apps
+// from the network map's sample studio, with one set of domains and shared
+// assets so both views draw the same data. `npm run sample` writes it to
+// docs/combined-sample-data.json.
 import { emptyState, ensureChecklist, uid, DAY, ymd, emptyVerification } from './model.js';
+import { boardAppFrom } from './netdata.js';
+import { SAMPLE as MAP_SAMPLE } from '../network/src/data/sample.js';
+
+/** Domains of the board's own apps; the map sample's five come first and keep their colours. */
+const BOARD_DOMAINS = [
+  { id: 'everyday', name: 'Everyday life' },
+  { id: 'productivity', name: 'Productivity & tools' },
+];
+/** Shared assets behind the board's Android apps. */
+const BOARD_DEPS = [
+  { id: 'glance', name: 'Jetpack Glance', kind: 'framework', note: 'Home-screen widgets built with Compose-style code.' },
+  { id: 'room', name: 'Room database', kind: 'library', note: 'On-device SQLite with typed queries and schema migrations.' },
+  { id: 'remind', name: 'Reminder engine', kind: 'library', note: 'In-house, Doze-safe scheduling that works with exact alarms off.' },
+  { id: 'ocr', name: 'ML Kit text recognition', kind: 'library', note: 'On-device OCR for receipts and labels.' },
+  { id: 'billing', name: 'Google Play Billing', kind: 'api', note: 'Subscriptions and in-app purchases.' },
+  { id: 'admob', name: 'AdMob', kind: 'api', note: 'Banner and rewarded ads.' },
+  { id: 'health-connect', name: 'Health Connect', kind: 'api', note: 'Reads and writes hydration and sleep records.' },
+  { id: 'firestore', name: 'Cloud Firestore', kind: 'api', note: 'Realtime sync for shared lists and multi-device decks.' },
+  { id: 'exoplayer', name: 'Media3 ExoPlayer', kind: 'library', note: 'Gapless looping audio playback.' },
+  { id: 'sheets-export', name: 'Sheets export', kind: 'library', note: 'In-house CSV and spreadsheet export.' },
+  { id: 'tmdb', name: 'TMDB API', kind: 'api', note: 'Movie, show and cast metadata.' },
+];
+
+/** Domain and shared assets of each board app: [domain, ...deps]. Trail Notes shares SRTM terrain with the map's apps. */
+const BOARD_LINKS = {
+  'Sprout Log': ['everyday', 'glance', 'remind'],
+  'Tab Splitter': ['everyday', 'ocr', 'admob'],
+  'Lo-fi Timer': ['productivity', 'exoplayer', 'billing'],
+  'Trail Notes': ['productivity', 'srtm', 'room'],
+  'Pet Meds': ['everyday', 'remind', 'firestore', 'billing', 'room'],
+  'Hydra': ['everyday', 'glance', 'room', 'remind', 'health-connect'],
+  'Flashdeck': ['productivity', 'room', 'firestore', 'billing'],
+  'Receipt Vault': ['everyday', 'ocr', 'room', 'sheets-export'],
+  'Shift Clock': ['productivity', 'room', 'sheets-export', 'admob'],
+  'Dice Night': ['everyday', 'billing'],
+  'Sleep Score': ['everyday', 'health-connect', 'remind', 'exoplayer', 'billing'],
+  'Habit Streaks': ['productivity', 'glance', 'room'],
+  'Battery Buddy': ['productivity', 'remind', 'admob'],
+  'Quick Note Widget': ['productivity', 'glance'],
+  'Cast Counter': ['everyday', 'tmdb', 'admob'],
+  'Grocery Genie': ['everyday', 'firestore'],
+};
+
+const monthIndex = (s) => { const [y, m] = s.split('-').map(Number); return y * 12 + m - 1; };
+const monthAt = (i) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
 
 export function sampleState(keepSettings) {
   const s = emptyState();
@@ -15,7 +65,7 @@ export function sampleState(keepSettings) {
     const path = o.path; // [[stageId, daysAgo], ...]
     const createdAt = ago(path[0][1]);
     const a = {
-      id: uid(), name: o.name, emoji: o.emoji, color: o.color, tagline: o.tagline || '', stage: path[path.length - 1][0], rank: rank += 1000,
+      id: o.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), name: o.name, emoji: o.emoji, color: o.color, tagline: o.tagline || '', stage: path[path.length - 1][0], rank: rank += 1000,
       priority: o.priority || 3, platforms: o.platforms || ['Android'], category: o.category || '', monetization: o.monetization || '',
       effort: o.effort || 'M', tags: o.tags || [], ice: o.ice || { i: 5, c: 5, e: 5 }, targetDate: o.target != null ? ymd(now + o.target * DAY) : '',
       launchedAt: null, version: o.version || '0.1.0', packageId: 'com.platypusapps.' + o.name.toLowerCase().replace(/[^a-z0-9]/g, ''),
@@ -41,6 +91,9 @@ export function sampleState(keepSettings) {
     if (s.stages.find(x => x.id === a.stage)?.done) a.launchedAt = a.stageAt;
     for (const [d, m, note] of o.time || []) a.time.entries.push({ id: uid(), start: ago(d), minutes: m, note });
     a.time.entries.sort((x, y) => y.start - x.start);
+    const [domain, ...deps] = BOARD_LINKS[o.name] || [];
+    if (domain) a.domain = domain;
+    a.deps = deps;
     return a;
   };
 
@@ -120,5 +173,19 @@ export function sampleState(keepSettings) {
       a.history.push({ t: ago(days), type: 'verify', status, stage: a.stage, version: a.version });
     }
   }
+
+  // The network map's sample studio joins the same board. Its months move with the
+  // calendar, so its latest update is always the current month.
+  s.domains = [...MAP_SAMPLE.domains, ...BOARD_DOMAINS].map(d => ({ ...d }));
+  s.deps = [...MAP_SAMPLE.deps, ...BOARD_DEPS].map(d => ({ ...d }));
+  const shift = monthIndex(ymd(now)) - Math.max(...MAP_SAMPLE.apps.map(n => monthIndex(n.updated)));
+  const move = (m) => monthAt(monthIndex(m) + shift);
+  for (const n of MAP_SAMPLE.apps) {
+    s.apps.push(boardAppFrom(s, { ...n, started: move(n.started), updated: move(n.updated) }, { domains: s.domains, now, rank: rank += 1000 }));
+  }
+  const platforms = s.settings.platforms;
+  s.settings.platforms = [...platforms, ...new Set(MAP_SAMPLE.apps.flatMap(n => n.platforms).filter(p => !platforms.includes(p)))];
+  // Build and Test hold the bigger studio without tripping their WIP limits.
+  for (const st of s.stages) if (st.id === 'build' || st.id === 'test') st.wip = 10;
   return s;
 }

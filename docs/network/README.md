@@ -1,17 +1,19 @@
 # Studio Brain Map
 
+> **Now Slipway's Network view.** This map lives in `www/network/` and opens from the **Board / Network** toggle in Slipway's top bar. There it draws the board's own apps, and its stage, progress and import edits go to the board (see [Inside Slipway](#inside-slipway) and the [main README](../../README.md#network-view)). Opened on its own at `/network/`, it works exactly as described below, with its own sample studio.
+
 A map of a solo app studio. Each app is a node. Two apps are linked when they share data or tech: the Kepler light curves, the Yale solar data, a plotting library, Metal. Tap any app to see its **ripple**, the other apps a change to it would reach, hop by hop.
 
 It is built for phones first and runs fully offline: plain ES modules, no runtime dependencies, no network calls, and a service worker that caches every file. You can install it to the home screen.
 
 <p>
-  <img src="docs/phone-map.png" width="200" alt="The whole studio on a phone: 31 apps as coloured shapes, linked by thin lines">
-  <img src="docs/phone-ripple.png" width="200" alt="Sunspot Diary tapped: its ripple lights up 19 apps, with a summary sheet below">
-  <img src="docs/phone-inspector.png" width="200" alt="Inspector sheet listing the apps in the ripple with impact bars">
-  <img src="docs/phone-search.png" width="200" alt="Searching yale rings the five apps that use Yale data">
+  <img src="phone-map.png" width="200" alt="The whole studio on a phone: 31 apps as coloured shapes, linked by thin lines">
+  <img src="phone-ripple.png" width="200" alt="Sunspot Diary tapped: its ripple lights up 19 apps, with a summary sheet below">
+  <img src="phone-inspector.png" width="200" alt="Inspector sheet listing the apps in the ripple with impact bars">
+  <img src="phone-search.png" width="200" alt="Searching yale rings the five apps that use Yale data">
 </p>
 
-![Desktop: Solar Yield's ripple of 24 apps, with the inspector panel on the right](docs/desktop-ripple.png)
+![Desktop: Solar Yield's ripple of 24 apps, with the inspector panel on the right](desktop-ripple.png)
 
 ## What the map shows
 
@@ -92,6 +94,19 @@ uses:metal is:done   words and filters combine
 
 **Editing and memory:** change an app's stage and progress in its inspector. Stage edits, pins, the settled layout and settings are saved on the device and restored next time. A link to `#app-id` (for example `#kepler-lens`) opens that app directly.
 
+### Inside Slipway
+
+Inside Slipway the map has no data of its own. It reads the board's apps through `window.slipwayNetwork`, which Slipway sets on the page that frames the map (`src/core/host.js` describes it), and it redraws whenever the board changes. The *Your data* section of Layers says **From the board**.
+
+- **Stage:** changing it in the inspector moves the app's card on the board, through Slipway's exit-criteria gate and WIP warning. *Planned* is the board's first stage, *Done* its launched stage, and *In progress* everything between. Cancelling the gate leaves the app where it was.
+- **Progress:** follows the card's pipeline progress and checklist. A value set here is kept until the card changes stage. *Clear manual progress* (in place of *Undo my stage edits*) drops them all.
+- **Details** in the inspector opens the app's page on the board, where its domain, shared data and tech, and next step are edited. *Show on network map* on that page selects the app here.
+- **Import** adds the dataset's apps to the board and updates the ones already there with the same id. *Download JSON* and *Copy JSON* give the board's apps in the format below. *Restore sample studio* is not offered, because the board's sample includes this one.
+- **Kept on this device, as before:** the layout, pins and the map's settings. Apps, stages and progress are saved with the board.
+- **Keys:** the map's keys work as listed above. Slipway's <kbd>N</kbd> (new app) and <kbd>1</kbd>–<kbd>5</kbd> (its tabs) work too, and <kbd>/</kbd> searches the map.
+
+The mapping between the two schemas is in Slipway's `www/js/netdata.js`. The board's schema is the master, and this format's extra fields are optional fields on it: the `domains` and `deps` catalogs, and `domain`, `deps`, `next` and `progress` on each app. Slipway's sample studio is these 31 apps plus its own 16 (46 on the map, as one is archived), in 7 domains with 46 dependencies and 155 links. It is written out in full in [`../combined-sample-data.json`](../combined-sample-data.json).
+
 ## Your own data
 
 **Layers → Your data** lets you download the current dataset as JSON, import a file, or paste JSON. The format:
@@ -123,23 +138,24 @@ Imports are validated:
 - **Errors stop the import:** a missing domain, a duplicate id, or more than 8 domains or 5,000 apps.
 - **Soft problems are fixed with a warning:** an unknown stage or kind, out-of-range progress, or a dep that isn't listed.
 
-Your data stays on the device. **Restore sample** brings back the built-in studio.
+Your data stays on the device. **Restore sample** brings back the built-in studio. (Inside Slipway, imports go to the board instead; see [Inside Slipway](#inside-slipway).)
 
 The sample studio has 31 apps in 5 domains (7 astronomy, 6 of each other domain): 5 planned, 14 in progress and 12 done. They share 35 dependencies, including Kepler/K2, Yale solar data, the Yale Bright Star Catalog, Gaia, NOAA, ERA5, NSIDC, SRTM, NIST, GWOSC, JPL Horizons, GenBank, PDB, iNaturalist, OEIS, Metal, WebGPU, ARKit and Core ML. Together they form 104 links.
 
 ## Run it
 
-No build step and nothing to install:
+No build step and nothing to install. From the repository root:
 
 ```sh
-npm start            # or: node scripts/serve.mjs [port]   → http://localhost:5173
+npm start            # http://localhost:8080 serves www/: Slipway at /, this map on its own at /network/
+node tests/network/serve.mjs [port]   # the same, on a port of your choice
 ```
 
-Any static file server works. The service worker needs `https://` or `localhost`.
+Any static file server works if it serves `www/`. The service worker needs `https://` or `localhost`.
 
-**Deploy to GitHub Pages:** Settings → Pages → *Deploy from a branch* → pick the branch and `/ (root)`. Paths are relative and `.nojekyll` is included, so it works from a project sub-path.
+**Deploy:** the map ships with Slipway. `.github/workflows/pages.yml` publishes `www/` to GitHub Pages, and the map is at `<site>/network/`. Paths are relative, so it works from a project sub-path.
 
-**Offline:** on first load the service worker caches every file (`sw.js` lists them; a test makes sure that list matches the shipped files). After that the app opens and works with no connection. When a new version is deployed, a toast offers **Reload**. If you change any shipped file, bump `VERSION` in `sw.js`.
+**Offline:** Slipway's service worker (`www/sw.js`) caches every file of both apps on first load. It lists them, and a test makes sure that list matches the shipped files. Opened on its own, the map registers that same worker. After that the app opens and works with no connection. When a new version is deployed, a toast offers **Reload**. If you change any shipped file, bump `VERSION` in `www/sw.js`.
 
 **Stress test:** open `?stress=1500` (10–5,000) to load a generated studio of that size, or use **Layers → Your data → Stress test**.
 
@@ -175,12 +191,14 @@ Turn on **Layers → Display → Performance meter** for live fps, tick time and
 
 ## Project layout
 
+All under `www/network/`:
+
 ```
 index.html               app shell
 styles/app.css           mobile-first styles (sheet on phones, side panel ≥ 900 px)
-sw.js                    offline cache
 manifest.webmanifest     install metadata · icons/
 src/main.js              app controller: state, gestures → actions, panels, persistence
+src/core/host.js         Slipway connection: finds the board host and its contract
 src/core/graph.js        links from shared deps, coupling, ripple BFS
 src/core/simulation.js   force layout (Barnes–Hut, link, collide, gravity, clusters)
 src/core/quadtree.js     flat-array quadtree for repulsion and collision
@@ -196,12 +214,18 @@ src/data/sample.js       the 31-app sample studio
 src/data/stress.js       generated large studios for testing
 ```
 
+The offline cache is Slipway's `www/sw.js`. The tests are in `tests/network/`, and the icon script is `scripts/network-icons.mjs` (`npm run icons:network`).
+
 ## Tests
 
+From the repository root:
+
 ```sh
-npm test       # unit tests (node:test): graph, ripple, simulation, quadtree, search, schema, store, offline guarantees
-npm run e2e    # end-to-end in Chromium via Playwright: phone + desktop flows, offline reload, 1,500-app frame rate
-npm run shots  # same, and rewrites the screenshots in docs/
+npm run test:unit      # unit tests (node:test): graph, ripple, simulation, quadtree, search, schema, store, run together with Slipway's and the offline checks for both
+npm run test:network   # end-to-end in Chromium via Playwright, map on its own: phone + desktop flows, offline reload, 1,500-app frame rate
+npm run shots:network  # same, and rewrites the screenshots in docs/network/
 ```
+
+The map inside Slipway (toggle, shared data, edits written to the board) is covered by Slipway's `tests/e2e.cjs`, and the data mapping by `tests/sample.test.mjs`. `npm test` runs everything.
 
 The end-to-end script looks for Playwright through `require('playwright')` and needs a matching Chromium. The app itself needs neither.

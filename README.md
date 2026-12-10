@@ -3,14 +3,17 @@
 **An offline, Android-first kanban for a one-person app studio.** Track every app from idea to launch on your phone (30 of them, or 100), with no account, no server and no network.
 
 <p>
-  <img src="docs/board.png" width="19%" alt="Board: Build column with priority, PM verification, due date, platform and assignee badges">
-  <img src="docs/detail.png" width="19%" alt="App page: stage rail, focus/timer/pause/block, exit-criteria checklist">
-  <img src="docs/focus.png" width="19%" alt="Focus: KPIs, pinned apps with their next criteria">
-  <img src="docs/insights.png" width="19%" alt="Insights: launch goal and pace, pipeline, launches per month">
-  <img src="docs/apps.png" width="19%" alt="Apps list grouped by stage with progress rings">
+  <img src="docs/board.png" width="16%" alt="Board: Build column with priority, PM verification, due date, platform and assignee badges, and the Board / Network toggle in the top bar">
+  <img src="docs/network.png" width="16%" alt="Network view: the same apps as a map, coloured and shaped by domain and linked by the data and tech they share">
+  <img src="docs/detail.png" width="16%" alt="App page: stage rail, focus/timer/pause/block, exit-criteria checklist">
+  <img src="docs/focus.png" width="16%" alt="Focus: KPIs, pinned apps with their next criteria">
+  <img src="docs/insights.png" width="16%" alt="Insights: launch goal and pace, pipeline, launches per month">
+  <img src="docs/apps.png" width="16%" alt="Apps list grouped by stage with progress rings">
 </p>
 
 Most kanban tools assume a team with one project. A solo studio has the opposite problem: many small apps, one person, and a long road between "nice idea" and "live on the Play Store". Slipway treats each **app** as a card. It moves through **Idea → Build → Test → Market-Ready → Launched**, and each stage has a real checklist for getting out of it.
+
+A **Board / Network** toggle in the top bar switches the board for a **network map** of the same apps, linked by the data and tech they share. Both views read and write one dataset (see [Network view](#network-view)).
 
 ---
 
@@ -19,6 +22,7 @@ Most kanban tools assume a team with one project. A solo studio has the opposite
 - [Install](#install)
 - [How it works](#how-it-works)
 - [Features](#features)
+- [Network view](#network-view)
 - [Make it yours](#make-it-yours)
 - [Your data](#your-data)
 - [Gestures and shortcuts](#gestures-and-shortcuts)
@@ -38,7 +42,7 @@ Pick one. Each install keeps its own data, so choose one and stay with it, or mo
    - **Or build it** yourself (see [Development](#development)).
 2. Open it on your phone and allow "Install unknown apps" for your browser or file manager when Android asks.
 
-The APK is about 200 KB. It needs Android 8.0 or newer with an up-to-date **Android System WebView** (Chrome 111+ engine; Play Store updates it automatically). It asks for no permissions except vibration for haptics, and makes no network requests.
+The APK is under half a megabyte, the network map included. It needs Android 8.0 or newer with an up-to-date **Android System WebView** (Chrome 111+ engine; Play Store updates it automatically). It asks for no permissions except vibration for haptics, and makes no network requests.
 
 Every build is signed with the same key, which is committed on purpose (see [Signing](#signing)). A newer APK therefore installs over the old one and **keeps your data**.
 
@@ -107,6 +111,7 @@ Set a target, for example "30 apps by Dec 31, 2027". **Insights** then shows the
   - PM verification: pass/fail toggle and notes
   - details: priority, platforms, assigned to, category, monetization, effort, due date with status badge, version, package ID with suggestion and validation, tags
   - repository & files: GitHub URL and local file paths, as plain text
+  - network map: domain, shared data and tech, the apps it is linked to, next step, its stage and progress on the map, and *Show on network map*
   - ICE sliders and the closed-test countdown
   - launch info and metrics: installs, rating, revenue
   - links: repo, store listing, privacy policy…
@@ -119,7 +124,7 @@ Set a target, for example "30 apps by Dec 31, 2027". **Insights** then shows the
 - **Bulk select** (long-press or *Select*): move, set priority, assign, add a tag, archive or delete many apps at once.
 - An archive view that lets you restore apps.
 
-**Search & filters:** search across names, pitches, notes, tags, categories, platforms, package IDs, assignees, GitHub URLs, file paths and verification notes (all words must match). Filter by priority, platform, assignee (or unassigned), category, tag and flags (focus, blocked, paused, overdue, due soon, stale, in closed test, timer running, PM pass, PM fail). Filters apply to both the board and the list.
+**Search & filters:** search across names, pitches, notes, tags, categories, platforms, package IDs, assignees, GitHub URLs, file paths, verification notes, next steps, domains and shared data and tech (all words must match). Filter by priority, platform, assignee (or unassigned), category, tag and flags (focus, blocked, paused, overdue, due soon, stale, in closed test, timer running, PM pass, PM fail). Filters apply to both the board and the list.
 
 **Insights:** goal and pace, a pipeline breakdown, launches per month (each chart has a "show as table" option), median idea→launch and build→launch cycle time, average days per stage with the bottleneck named, time logged per app, a portfolio mix, and outcomes (total installs and revenue, average rating, kill rate, archive reasons).
 
@@ -129,6 +134,32 @@ Set a target, for example "30 apps by Dec 31, 2027". **Insights** then shows the
 - **Share to Slipway** from any app (a Play Store link, a note, a tweet) opens a pre-filled new idea.
 - Backups are saved through the system file picker, so you can save them to Drive. Restores read from it too.
 - The status and navigation bars follow the app's theme, and text follows the system font size. The app goes edge-to-edge on Android 15.
+
+---
+
+## Network view
+
+The **Board / Network** toggle in the top bar switches between the kanban and a map of the same apps. Each app is a node, and two apps are linked when they share data or tech: a dataset, an API, a library or a framework. Tap an app to see its **ripple**, the other apps a change to it would reach. The map was a separate app (Studio Brain Map). It now lives in `www/network/` with its looks and features unchanged, including its own dark theme, which it keeps in light mode too. Its full guide (encoding, how the ripple works, search filters, keyboard, performance) is in [docs/network/README.md](docs/network/README.md).
+
+**One dataset, two views.** There is no second copy of your apps. The map is drawn from the board, redrawn whenever the board changes, and its edits are written back to the board:
+
+| The map shows | Taken from the board |
+|---|---|
+| Domain (colour and shape) | the app's **domain**, set on its page under *Network map* |
+| Links | the **shared data and tech** each app uses, set in the same panel |
+| Planned | an app in the first stage (Idea) |
+| In progress, with % | an app in any stage between (Build, Test, Market-Ready). The % is its pipeline progress: stage plus checklist. |
+| Done | an app in a launched stage |
+| Summary, next step, platforms, started, updated | pitch, next step (or the next open criterion), platforms, created, last updated |
+
+- **Changing the stage on the map moves the card**, through the same exit-criteria gate and WIP warning as a drag on the board, and with *Undo*. Planned goes to Idea and Done to Launched. In progress goes to Build, unless the app is already in Build, Test or Market-Ready, where it stays.
+- **Progress set by hand on the map** is kept until the card changes stage. *Use checklist progress* on the app's page drops it, and *Layers → Your data → Clear manual progress* drops every one.
+- **Details** in the map's inspector opens the app's page. **Show on network map** on the app page selects it on the map.
+- **Importing on the map** (*Layers → Your data*) adds the dataset's apps to the board, and updates the ones already there with the same id. *Download JSON* saves the board as a map dataset.
+- Archived apps stay off the map. Apps without a domain are grouped as *No domain*. The map has room for 8 domains; past that, the rest are grouped as *Other*.
+- The layout, pins and the map's own settings are saved on the device, as before. Apps, stages and progress are saved with the board.
+
+`?view=network` opens the map directly, and the installed web app has a *Network map* shortcut. The map also still runs on its own at `/network/`, with its sample studio and its own import.
 
 ---
 
@@ -151,8 +182,10 @@ Everything under **Settings**:
 - **Automatic snapshots:** one per day you use the app, plus one before every import, restore, sample load and erase. The last 10 of each kind are kept and can be restored from *Settings → Automatic snapshots*.
 - **Undo:** most changes show an *Undo* toast.
 - **Backups:** *Settings → Back up now* saves a complete `slipway-backup-YYYY-MM-DD.json`. Restoring offers **Merge** (keeps the newer copy of each app) or **Replace**. A reminder appears on the Focus tab when your last backup is older than the number of days you set (default 7).
-- **CSV export** for spreadsheets, and a **Markdown** summary of the whole board for notes or a devlog. The CSV keeps its original columns in the same order; due status, assignees, GitHub, file paths and PM verification are added at the end.
+- **CSV export** for spreadsheets, and a **Markdown** summary of the whole board for notes or a devlog. The CSV keeps its original columns in the same order; due status, assignees, GitHub, file paths and PM verification are added at the end, then domain and shared data and tech.
 - **Older backups still restore:** apps saved before a field existed get empty defaults for it.
+- **One schema for both views.** The board's data format is the master. The map's extra fields were added to it as optional fields: the `domains` and `deps` catalogs at the top level, and `domain`, `deps`, `next` and `progress` on each app. A backup without them restores as before, and an app without them is still on the map, unlinked and under *No domain*.
+- **Reference data:** [`docs/combined-sample-data.json`](docs/combined-sample-data.json) is the whole sample studio in the backup format: Slipway's 16 sample apps and the map's 31, 47 in all, across 7 domains and 46 shared datasets, APIs, libraries and frameworks. To hold the extra apps, the sample's Build and Test WIP limits are 10; a new studio still starts at 3. `npm run sample` writes it again. It is pinned to a fixed date, so the file changes only when the sample does, and a unit test fails if it is out of date.
 
 Back up before you uninstall the app or clear its data; both delete everything. The APK allows Android's Auto Backup, which may restore app data on a new phone. Treat the JSON backup as the copy you rely on.
 
@@ -166,32 +199,40 @@ Back up before you uninstall the app or clear its data; both delete everything. 
 | Long-press a card, then let go | Quick actions menu |
 | Swipe down on a sheet, or press Back | Close it |
 | Long-press a row in Apps | Start bulk selection |
-| <kbd>N</kbd> | New app |
-| <kbd>/</kbd> | Search |
-| <kbd>1</kbd>–<kbd>5</kbd> | Board, Apps, Focus, Insights, Settings |
+| <kbd>N</kbd> | New app (on the map too) |
+| <kbd>/</kbd> | Search (on the map, the map's search) |
+| <kbd>1</kbd>–<kbd>5</kbd> | Board, Apps, Focus, Insights, Settings (on the map too) |
 | <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> on a card | Move it to the previous or next stage |
 | <kbd>Esc</kbd> | Close the top sheet or page |
+
+The map keeps its own keys as well (fit, zoom, pan, reheat, freeze, the apps table); they are listed in [docs/network/README.md](docs/network/README.md#using-it).
 
 ---
 
 ## Development
 
-No framework and no build step: plain ES modules, one stylesheet, and a service worker. Node is only used for the dev server and the tests.
+No framework and no build step: plain ES modules, a stylesheet per view, and one service worker. Node is only used for the dev server, the tests and writing the sample file.
 
 ```bash
-npm install          # Playwright, for the tests
-npm start            # http://localhost:8080
-npm test             # end-to-end tests on an emulated Pixel 7 (touch input)
-SHOTS=1 npm test     # ...and save screenshots to tests/screenshots/
+npm install                # Playwright, for the tests
+npm start                  # http://localhost:8080 (the map on its own: /network/)
+npm test                   # all three suites below
+npm run test:unit          # node:test: shared data mapping, sample file, offline cache, the map's graph, layout, search, schema and storage
+npm run test:e2e           # end-to-end tests on an emulated Pixel 7 (touch input)
+SHOTS=1 npm run test:e2e   # ...and save screenshots to tests/screenshots/
+npm run test:network       # the map's own end-to-end checks: phone, desktop, offline reload, 1,500-app frame rate
+npm run shots:network      # ...and rewrite the map's screenshots in docs/network/
+npm run sample             # rewrite docs/combined-sample-data.json
 ```
 
-The e2e suite (`tests/e2e.cjs`) runs 27 tests against the real app in headless Chromium, using CDP touch events for the drag tests. It covers:
+The e2e suite (`tests/e2e.cjs`) runs 33 tests against the real app in headless Chromium, using CDP touch events for the drag tests. It covers:
 - onboarding, quick add, persistence across reloads
 - the criteria gate and undo
 - touch drag between columns, the long-press menu, and the back button
 - search and filters, the Focus, Insights and Apps tabs, settings and the stage editor
 - backup and restore, offline loading through the service worker
 - GitHub/file-path fields staying plain text, assignee badges and roster chips, overdue/soon/on-track due badges, P1–P3 and per-platform badges, PM pass/fail with notes, the new filters, bulk assign, CSV columns, and restoring a backup made before these fields existed
+- the Board / Network toggle over one dataset: a stage changed on the map moving the card through the gate, manual progress, *Details* and *Show on network map*, edits on the app page redrawing the map, board shortcuts from the map, `?view=network`, and the map after restoring a backup with no network fields
 - the native bridge contract with a fake `SlipwayNative` (the same calls the APK makes)
 - no console errors
 
@@ -221,11 +262,11 @@ The wrapper (`MainActivity.java`, with no dependencies) does the following:
 
 ### CI
 
-`.github/workflows/android.yml` runs the e2e suite and builds the APK on every push, and uploads the APK as an artifact. `.github/workflows/pages.yml` deploys `www/` to GitHub Pages from `main`.
+`.github/workflows/android.yml` runs all the tests (`npm test`: unit, board e2e and map e2e) and builds the APK on every push, and uploads the APK as an artifact. `.github/workflows/pages.yml` deploys `www/` to GitHub Pages from `main`, board and map together.
 
 ### Releasing a new version
 
-1. Bump `APP_VERSION` in `www/js/settings.js` and `VERSION` in `www/sw.js`. Changing the service-worker version is what makes installed PWAs show "A new version is ready".
+1. Bump `APP_VERSION` in `www/js/settings.js` and `VERSION` in `www/sw.js`. Changing the service-worker version is what makes installed PWAs show "A new version is ready". The one service worker caches the board and the map, so this one `VERSION` covers both. A new file must also be added to `SHELL` in `sw.js`; a unit test checks that list against `www/`.
 2. Bump `versionCode` and `versionName` in `android/app/build.gradle`.
 
 ---
@@ -249,10 +290,18 @@ www/                    the app (also the APK's assets)
   js/filters.js         search & filters
   js/io.js              backup/restore, CSV, Markdown, sharing
   js/ui.js              DOM helpers, sheets, pages, toasts, back-button stack
-  js/seed.js            the sample studio
-  sw.js                 offline cache
+  js/seed.js            the sample studio (board apps + the map's sample apps)
+  js/network.js         Network view: frames the map, connects it to the store
+  js/netdata.js         shared data: board ⇄ map conversion, optional network fields
+  network/              the network map (index.html, src/, styles/, icons/; see docs/network/)
+  sw.js                 offline cache for both views
   manifest.webmanifest  install metadata, shortcuts, share target
 android/                native wrapper (Gradle project)
+docs/combined-sample-data.json   the full sample studio, for reference
 tests/e2e.cjs           end-to-end tests
+tests/*.test.mjs        unit tests: shared data and sample file, offline cache
+tests/network/          the map's unit and end-to-end tests
 scripts/serve.cjs       dev server
+scripts/export-sample.mjs   writes docs/combined-sample-data.json
+scripts/network-icons.mjs   renders the map's icons
 ```

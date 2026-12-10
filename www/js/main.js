@@ -15,14 +15,20 @@ import { configure, quickAdd } from './actions.js';
 import { filter, isFiltering, matches, openFilterSheet, renderFilterBar, filterCount } from './filters.js';
 import { sampleState } from './seed.js';
 import { importBackup } from './io.js';
+import { initNetwork, renderNetwork, hideNetwork, focusMapSearch } from './network.js';
 
+// nav: false keeps a view out of the bottom nav and the 1–5 keys (Network opens from the top-bar toggle).
 const VIEWS = {
   board: { title: 'Board', icon: 'board', render: (v) => renderBoard(v), search: true, fab: true },
   list: { title: 'Apps', icon: 'list', render: (v) => renderList(v, renderNow), search: true, fab: true },
   focus: { title: 'Focus', icon: 'focus', render: (v) => renderFocus(v), search: false, fab: true },
   insights: { title: 'Insights', icon: 'insights', render: (v) => renderStats(v), search: false, fab: false },
   settings: { title: 'Settings', icon: 'settings', render: (v) => renderSettings(v, renderNow), search: false, fab: false },
+  network: { title: 'Network', icon: 'network', render: (v) => renderNetwork(v), search: false, fab: false, nav: false },
 };
+const navKeys = () => Object.keys(VIEWS).filter(k => VIEWS[k].nav !== false);
+/** The two views of the pipeline, switched from the top bar. */
+const TOGGLE = [['board', 'Board'], ['network', 'Network']];
 
 let current = 'board';
 let searchClose = null;
@@ -52,7 +58,7 @@ darkQuery.addEventListener?.('change', () => getState() && applyTheme());
 
 // ---------------- Navigation ----------------
 function buildNav() {
-  el.nav.replaceChildren(...Object.entries(VIEWS).map(([key, v]) => h('button', {
+  el.nav.replaceChildren(...Object.entries(VIEWS).filter(([, v]) => v.nav !== false).map(([key, v]) => h('button', {
     class: 'nav-item', dataset: { view: key }, 'aria-label': v.title,
     onclick: () => navigate(key),
   }, h('span', { class: 'pill' }, icon(v.icon)), h('span', null, v.title), h('span', { class: 'badge', hidden: true }))));
@@ -102,6 +108,10 @@ function renderNow() {
   if (!state.meta.onboarded) { renderOnboarding(); return; }
   const v = VIEWS[current];
   el.app.classList.toggle('no-fab', !v.fab);
+  el.app.classList.toggle('network-mode', current === 'network');
+  el.toggle.hidden = false;
+  for (const b of el.toggle.children) b.setAttribute('aria-pressed', String(b.dataset.view === current));
+  if (current !== 'network') hideNetwork();
   el.title.textContent = v.title;
   el.studio.textContent = state.settings.studioName;
   el.searchBtn.hidden = !v.search;
@@ -110,7 +120,7 @@ function renderNow() {
   el.filterBtn.querySelector('.dot')?.remove();
   if (filterCount()) el.filterBtn.append(h('span', { class: 'dot' }));
   for (const b of el.nav.children) {
-    const active = b.dataset.view === current;
+    const active = b.dataset.view === (current === 'network' ? 'board' : current); // the map is the board's other view
     b.classList.toggle('active', active);
     if (active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
@@ -166,6 +176,9 @@ function updateTimerPill() {
 // ---------------- Onboarding ----------------
 function renderOnboarding() {
   el.app.classList.add('no-fab');
+  el.app.classList.remove('network-mode');
+  el.toggle.hidden = true;
+  hideNetwork();
   el.title.textContent = 'Welcome';
   el.studio.textContent = '';
   el.searchBtn.hidden = el.filterBtn.hidden = true;
@@ -190,7 +203,7 @@ function renderOnboarding() {
         renderNow();
         if (pendingShare) { const [t, x] = pendingShare; pendingShare = null; receiveShare(t, x); } else setTimeout(() => quickAdd(), 250);
       })),
-      choice('🧪', 'Explore a sample studio', '16 demo apps in every stage — wipe it later in Settings', () => {
+      choice('🧪', 'Explore a sample studio', '47 demo apps in every stage, linked on the network map — wipe it later in Settings', () => {
         const studio = name.value.trim();
         const sample = sampleState(getState().settings);
         if (studio) sample.settings.studioName = studio;
@@ -209,8 +222,12 @@ document.addEventListener('keydown', (e) => {
   if (overlayCount() > (searchClose ? 1 : 0)) return;
   if (!getState()?.meta.onboarded) return;
   if (e.key === 'n' || e.key === 'N') { e.preventDefault(); quickAdd(); }
-  else if (e.key === '/') { e.preventDefault(); if (!VIEWS[current].search) navigate('board'); openSearch(); }
-  else if (/^[1-5]$/.test(e.key)) navigate(Object.keys(VIEWS)[Number(e.key) - 1]);
+  else if (e.key === '/') {
+    e.preventDefault();
+    if (current === 'network' && focusMapSearch()) return;
+    if (!VIEWS[current].search) navigate('board');
+    openSearch();
+  } else if (/^[1-5]$/.test(e.key)) navigate(navKeys()[Number(e.key) - 1]);
 });
 
 // ---------------- Service worker ----------------
@@ -271,7 +288,14 @@ async function boot() {
     searchInput: document.getElementById('searchInput'),
     filterbar: document.getElementById('filterbar'),
     fab: document.getElementById('fab'),
+    toggle: document.getElementById('viewToggle'),
+    netview: document.getElementById('netview'),
   });
+  el.toggle.append(...TOGGLE.map(([key, label]) => h('button', {
+    type: 'button', dataset: { view: key }, 'aria-pressed': 'false', title: `${label} view`,
+    onclick: () => navigate(key),
+  }, icon(VIEWS[key].icon), h('span', null, label))));
+  initNetwork(el, { navigate, navKeys });
   el.searchBtn.append(icon('search'));
   el.filterBtn.append(icon('filter'));
   el.fab.append(icon('plus'));
@@ -322,7 +346,7 @@ window.slipway = {
     if (!getState()?.meta.onboarded) return;
     closeAllOverlays();
     if (kind === 'new') setTimeout(() => quickAdd(), 250);
-    else navigate(kind === 'focus' ? 'focus' : 'board');
+    else navigate(kind === 'focus' || kind === 'network' ? kind : 'board');
   },
 };
 window.slipwayFlush = () => flush();

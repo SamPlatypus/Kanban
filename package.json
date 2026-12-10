@@ -1,11 +1,18 @@
 {
   "name": "slipway",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
-  "description": "Offline, Android-first kanban for a solo app studio: track every app from idea to launch.",
+  "type": "module",
+  "description": "Offline, Android-first studio pipeline: a kanban board and a network map of how your apps share data and tech, over one dataset.",
   "scripts": {
     "start": "node scripts/serve.cjs",
-    "test": "node tests/e2e.cjs",
+    "test": "npm run test:unit && npm run test:e2e && npm run test:network",
+    "test:unit": "node --test tests/*.test.mjs tests/network/*.test.mjs",
+    "test:e2e": "node tests/e2e.cjs",
+    "test:network": "node tests/network/e2e.mjs",
+    "sample": "node scripts/export-sample.mjs",
+    "shots:network": "node tests/network/e2e.mjs --shots docs/network",
+    "icons:network": "node scripts/network-icons.mjs",
     "apk": "cd android && ./gradlew assembleDebug"
   },
   "devDependencies": {
