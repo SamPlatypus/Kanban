@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SAMPLE } from '../src/data/sample.js';
-import { buildGraph, ripple, reach, coupling, edgeBetween, depsOf, graphStats } from '../src/core/graph.js';
+import { SAMPLE } from '../../www/network/src/data/sample.js';
+import { buildGraph, ripple, reach, coupling, edgeBetween, depsOf, graphStats } from '../../www/network/src/core/graph.js';
 
 const g = buildGraph(SAMPLE);
 

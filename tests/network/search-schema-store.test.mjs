@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SAMPLE } from '../src/data/sample.js';
-import { buildGraph } from '../src/core/graph.js';
-import { buildIndex, search } from '../src/core/search.js';
-import { validateDataset } from '../src/core/schema.js';
-import { datasetKey, Store } from '../src/core/store.js';
-import { stressDataset } from '../src/data/stress.js';
+import { SAMPLE } from '../../www/network/src/data/sample.js';
+import { buildGraph } from '../../www/network/src/core/graph.js';
+import { buildIndex, search } from '../../www/network/src/core/search.js';
+import { validateDataset } from '../../www/network/src/core/schema.js';
+import { datasetKey, Store } from '../../www/network/src/core/store.js';
+import { stressDataset } from '../../www/network/src/data/stress.js';
 
 const g = buildGraph(SAMPLE);
 const idx = buildIndex(g);

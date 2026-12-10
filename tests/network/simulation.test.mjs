@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SAMPLE } from '../src/data/sample.js';
-import { buildGraph } from '../src/core/graph.js';
-import { Simulation } from '../src/core/simulation.js';
-import { QuadTree } from '../src/core/quadtree.js';
-import { stressDataset } from '../src/data/stress.js';
-import { nodeRadius } from '../src/view/encoding.js';
+import { SAMPLE } from '../../www/network/src/data/sample.js';
+import { buildGraph } from '../../www/network/src/core/graph.js';
+import { Simulation } from '../../www/network/src/core/simulation.js';
+import { QuadTree } from '../../www/network/src/core/quadtree.js';
+import { stressDataset } from '../../www/network/src/data/stress.js';
+import { nodeRadius } from '../../www/network/src/view/encoding.js';
 
 function makeSim(data) {
   const g = buildGraph(data);

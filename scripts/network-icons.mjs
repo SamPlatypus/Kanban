@@ -1,13 +1,13 @@
-// Rasterise icons/icon.svg into the PNG sizes the manifest and iOS need.
-// Uses Playwright's Chromium (dev-only; the app itself has no dependencies).
-//   node scripts/make-icons.mjs
+// Rasterise the network map's www/network/icons/icon.svg into the PNG sizes its
+// manifest and iOS need. Uses Playwright's Chromium (dev-only).
+//   node scripts/network-icons.mjs
 import { createRequire } from 'node:module';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const dir = fileURLToPath(new URL('../icons/', import.meta.url));
+const dir = fileURLToPath(new URL('../www/network/icons/', import.meta.url));
 const svg = await readFile(dir + 'icon.svg', 'utf8');
 
 // Maskable: full-bleed background, artwork inside the 80% safe circle.

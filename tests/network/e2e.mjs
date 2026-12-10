@@ -1,6 +1,7 @@
-// End-to-end check in a real browser (Playwright's Chromium):
-//   node scripts/e2e.mjs                 run the checks
-//   node scripts/e2e.mjs --shots docs    also write README screenshots
+// End-to-end check of the network map on its own page (/network/) in a real
+// browser (Playwright's Chromium). The board-embedded view is covered by tests/e2e.cjs.
+//   node tests/network/e2e.mjs                        run the checks
+//   node tests/network/e2e.mjs --shots docs/network   also write README screenshots
 // Covers: load, tap-to-ripple, drag, pin, freeze/reheat, search, filters,
 // persistence across reloads, offline reload via the service worker, and a
 // stress-test frame rate.
@@ -23,7 +24,7 @@ const check = (cond, msg) => {
 };
 
 const server = await serve(0);
-const base = `http://127.0.0.1:${server.address().port}/`;
+const base = `http://127.0.0.1:${server.address().port}/network/`;
 const browser = await chromium.launch();
 
 const appState = (page) => page.evaluate(() => {

@@ -1,11 +1,12 @@
-// Zero-dependency static server for local development and the e2e test.
-//   node scripts/serve.mjs [port]
+// Zero-dependency static server for the network map's e2e test. Serves www/,
+// so the map is at /network/ and the board at /.
+//   node tests/network/serve.mjs [port]
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const ROOT = resolve(fileURLToPath(new URL('../../www', import.meta.url)));
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -47,5 +48,5 @@ export function serve(port = 0) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.argv[2] ?? process.env.PORT ?? 5173);
-  serve(port).then((s) => console.log(`Studio Brain Map → http://localhost:${s.address().port}/`));
+  serve(port).then((s) => console.log(`Slipway → http://localhost:${s.address().port}/ (network map at /network/)`));
 }
