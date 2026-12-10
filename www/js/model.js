@@ -49,7 +49,7 @@ export function defaultSettings() {
     theme: 'system',
     accent: '#8b7bff',
     density: 'comfortable',
-    cardFields: { tagline: true, priority: true, platforms: true, due: true, progress: true, next: true, age: true, score: true, tags: false, version: false },
+    cardFields: { tagline: true, priority: true, platforms: true, due: true, progress: true, next: true, age: true, score: true, tags: false, version: false, assignee: true, verification: true, github: true, files: false },
     sortWithinColumn: 'manual',
     gateOnCriteria: true,
     warnOnWip: true,
@@ -64,6 +64,8 @@ export function defaultSettings() {
     categories: ['Utility', 'Productivity', 'Health & Fitness', 'Finance', 'Education', 'Lifestyle', 'Game', 'Tools', 'Social'],
     monetization: ['Free', 'Ads', 'In-app purchases', 'Subscription', 'Paid', 'Freemium'],
     efforts: ['XS', 'S', 'M', 'L', 'XL'],
+    team: ['Claude', 'Grok', 'Lovable', 'v0'],
+    dueSoonDays: 7,
   };
 }
 
@@ -166,6 +168,10 @@ export function newApp(state, fields = {}) {
     archived: false,
     archivedReason: '',
     archivedAt: null,
+    github: '',
+    assignedTo: '',
+    filePath: '',
+    verification: emptyVerification(),
     history: [{ t: now, type: 'created', stage }],
     createdAt: now,
     updatedAt: now,
@@ -231,8 +237,36 @@ export function isStale(state, app) {
 export function dueInfo(state, app) {
   if (!app.targetDate || isLaunched(state, app)) return null;
   const days = dayDiff(Date.now(), app.targetDate);
-  return { days, overdue: days < 0, soon: days >= 0 && days <= 7, label: days < 0 ? `${-days}d overdue` : days === 0 ? 'due today' : `due ${relDays(days)}` };
+  const window = Number.isFinite(state.settings?.dueSoonDays) ? state.settings.dueSoonDays : 7;
+  const overdue = days < 0, soon = days >= 0 && days <= window;
+  const status = overdue ? 'overdue' : soon ? 'soon' : 'ontrack';
+  return {
+    days, overdue, soon, status,
+    statusLabel: DUE_STATUS[status].label, cls: DUE_STATUS[status].cls,
+    label: days < 0 ? `${-days}d overdue` : days === 0 ? 'due today' : `due ${relDays(days)}`,
+  };
 }
+/** Due-date badge states: label + .tag colour class. */
+export const DUE_STATUS = {
+  overdue: { label: 'Overdue', cls: 'bad' },
+  soon: { label: 'Due soon', cls: 'warn' },
+  ontrack: { label: 'On track', cls: 'good' },
+};
+
+// ---------------- team & review ----------------
+/** Names in the free-text "Assigned to" field ("Claude, v0" → ['Claude', 'v0']). */
+export function assignees(app) {
+  return String(app.assignedTo || '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+}
+export function joinAssignees(names) { return [...new Set(names.map(s => s.trim()).filter(Boolean))].join(', '); }
+export function emptyVerification() { return { status: '', notes: '', at: null, stage: '' }; }
+/** Project-manager review: '' = not reviewed, 'pass', 'fail'. */
+export const VERIFY = {
+  pass: { label: 'Pass', badge: 'PM pass', cls: 'good', icon: 'check' },
+  fail: { label: 'Fail', badge: 'PM fail', cls: 'bad', icon: 'close' },
+};
+/** Lines of the free-text file path field. */
+export function filePaths(app) { return String(app.filePath || '').split('\n').map(s => s.trim()).filter(Boolean); }
 export function testInfo(state, app) {
   if (!app.test?.startedAt) return null;
   const req = state.settings.closedTest || { testers: 12, days: 14 };
@@ -306,7 +340,7 @@ export const SORTS = {
   manual: { label: 'Manual', fn: (a, b) => a.rank - b.rank },
   priority: { label: 'Priority', fn: (a, b) => a.priority - b.priority || a.rank - b.rank },
   score: { label: 'ICE score', fn: (a, b) => iceScore(b) - iceScore(a) || a.priority - b.priority },
-  due: { label: 'Target date', fn: (a, b) => (a.targetDate || '9999').localeCompare(b.targetDate || '9999') || a.priority - b.priority },
+  due: { label: 'Due date', fn: (a, b) => (a.targetDate || '9999').localeCompare(b.targetDate || '9999') || a.priority - b.priority },
   updated: { label: 'Recently updated', fn: (a, b) => b.updatedAt - a.updatedAt },
   age: { label: 'Time in stage', fn: (a, b) => (a.stageAt || 0) - (b.stageAt || 0) },
   name: { label: 'Name', fn: (a, b) => a.name.localeCompare(b.name) },

@@ -1,6 +1,6 @@
 {
   "name": "slipway",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Offline, Android-first kanban for a solo app studio: track every app from idea to launch.",
   "scripts": {

@@ -3,9 +3,10 @@ import { getState, update } from './store.js';
 import { h, icon, menuSheet, promptDialog, confirmDialog, toast, haptic, swallowNextClick } from './ui.js';
 import {
   stageById, stageIndex, pipelinePct, iceScore, dueInfo, PRIORITIES, SORTS, isStale, applyStageChange, logEvent, touch, testInfo, fmtDate,
+  assignees, VERIFY,
 } from './model.js';
 import { matches } from './filters.js';
-import { openDetail, restoreApp, undoWithToast } from './actions.js';
+import { openDetail, restoreApp, undoWithToast, assignSheet } from './actions.js';
 
 const ui = { sort: 'pipeline', group: 'stage', showArchived: false, selecting: false, selected: new Set(), scroll: 0 };
 
@@ -14,12 +15,12 @@ const LIST_SORTS = {
   progress: { label: 'Progress', fn: (s) => (a, b) => pipelinePct(s, b) - pipelinePct(s, a) },
   priority: { label: 'Priority', fn: () => SORTS.priority.fn },
   score: { label: 'ICE score', fn: () => SORTS.score.fn },
-  due: { label: 'Target date', fn: () => SORTS.due.fn },
+  due: { label: 'Due date', fn: () => SORTS.due.fn },
   updated: { label: 'Recently updated', fn: () => SORTS.updated.fn },
   age: { label: 'Longest in stage', fn: () => SORTS.age.fn },
   name: { label: 'Name A–Z', fn: () => SORTS.name.fn },
 };
-const GROUPS = { stage: 'Stage', priority: 'Priority', category: 'Category', platform: 'Platform', monetization: 'Monetization', none: 'No grouping' };
+const GROUPS = { stage: 'Stage', priority: 'Priority', category: 'Category', platform: 'Platform', monetization: 'Monetization', assignee: 'Assigned to', none: 'No grouping' };
 
 export function exitSelection() { if (ui.selecting) { ui.selecting = false; ui.selected.clear(); return true; } return false; }
 
@@ -76,6 +77,12 @@ function groupApps(state, apps) {
         for (const p of a.platforms) add(p, p, null, state.settings.platforms.indexOf(p) + 1 || 50, a);
         break;
       }
+      case 'assignee': {
+        const names = assignees(a);
+        if (!names.length) add('—', 'Unassigned', null, 999, a);
+        for (const n of names) add(n.toLowerCase(), n, null, state.settings.team.findIndex(t => t.toLowerCase() === n.toLowerCase()) + 1 || 500, a);
+        break;
+      }
     }
   }
   return [...map.values()].sort((x, y) => x.order - y.order || String(x.label).localeCompare(String(y.label)));
@@ -105,11 +112,13 @@ function row(state, a, rerender) {
     h('div', { class: 'nm' }, a.name),
     h('div', { class: 'sub' },
       h('span', { class: 'stage-pill', style: { '--c': st.color } }, st.name),
-      a.priority <= 2 ? h('span', { class: 'tag p' + a.priority }, PRIORITIES[a.priority - 1].label) : null,
+      a.priority <= 3 ? h('span', { class: 'tag p' + a.priority }, PRIORITIES[a.priority - 1].label) : null,
+      a.verification?.status ? h('span', { class: 'tag ' + VERIFY[a.verification.status].cls }, icon('shield', 'xs'), VERIFY[a.verification.status].badge) : null,
+      assignees(a).length ? h('span', { class: 'tag who', title: 'Assigned to' }, icon('bot', 'xs'), assignees(a).length > 2 ? `${assignees(a).slice(0, 2).join(', ')} +${assignees(a).length - 2}` : assignees(a).join(', ')) : null,
       a.blocked ? h('span', { class: 'tag bad' }, icon('block', 'xs'), 'Blocked') : null,
       a.paused ? h('span', { class: 'tag' }, icon('pause', 'xs'), 'Paused') : null,
       a.archived ? h('span', { class: 'tag' }, a.archivedReason || 'Archived') : null,
-      due ? h('span', { class: 'tag ' + (due.overdue ? 'bad' : due.soon ? 'warn' : '') }, due.label) : null,
+      due ? h('span', { class: 'tag ' + due.cls, title: due.statusLabel }, due.label) : null,
       t ? h('span', { class: 'tag ' + (t.ready ? 'good' : 'info') }, t.ready ? 'Test ready' : `Test D${Math.min(t.elapsed, t.days)}/${t.days}`) : null,
       stageIndex(state, a.stage) === 0 ? h('span', { class: 'tag acc' }, `ICE ${iceScore(a).toFixed(1)}`) : null,
       isStale(state, a) ? h('span', { class: 'tag warn' }, 'Stale') : null,
@@ -172,6 +181,7 @@ function bulkBar(state, rerender) {
       const v = await menuSheet({ title: 'Set priority', items: PRIORITIES.map(p => ({ label: `${p.label} · ${p.name}`, value: p.value })) });
       if (v) apply('Priority set', (a) => { a.priority = v; });
     }),
+    btn('bot', 'Assign to', () => assignSheet(ids, { onDone: () => { ui.selecting = false; ui.selected.clear(); rerender(); } })),
     btn('tag', 'Add tag', async () => {
       const v = await promptDialog({ title: `Tag ${n} apps`, placeholder: 'e.g. q3, client, experiment', confirm: 'Add tag' });
       const tags = (v || '').split(/[,\s]+/).map(t => t.replace(/^#/, '').toLowerCase()).filter(Boolean);

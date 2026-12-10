@@ -1,6 +1,6 @@
 // Slipway service worker: precache the app shell, serve it cache-first so the
 // app works fully offline. Bump VERSION on every release.
-const VERSION = 'slipway-v1.0.0';
+const VERSION = 'slipway-v1.1.0';
 const SHELL = [
   './',
   'index.html',

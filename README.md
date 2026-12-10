@@ -3,7 +3,7 @@
 **An offline, Android-first kanban for a one-person app studio.** Track every app from idea to launch on your phone (30 of them, or 100), with no account, no server and no network.
 
 <p>
-  <img src="docs/board.png" width="19%" alt="Board: stage columns with app cards">
+  <img src="docs/board.png" width="19%" alt="Board: Build column with priority, PM verification, due date, platform and assignee badges">
   <img src="docs/detail.png" width="19%" alt="App page: stage rail, focus/timer/pause/block, exit-criteria checklist">
   <img src="docs/focus.png" width="19%" alt="Focus: KPIs, pinned apps with their next criteria">
   <img src="docs/insights.png" width="19%" alt="Insights: launch goal and pace, pipeline, launches per month">
@@ -74,6 +74,15 @@ When an app enters a stage it gets that stage's checklist. If you move it on wit
 - **Timer.** One running timer at a time; the elapsed time shows in the top bar. You can also log time by hand (`1h30`, `45m`, `2:15`). Totals appear per app and in Insights.
 - **Devlog.** Every move, block, pause and launch is recorded on the app's timeline, with how long it spent in each stage.
 
+### Team, due dates and PM sign-off
+
+Each app also carries:
+
+- **Assigned to:** a free-text field for AI role names (e.g. *Claude*, *Grok*, *Lovable*, *v0*), with several names separated by commas. Tap names from your roster to add or remove them, or type any other name. Edit the roster under *Settings → Custom lists → AI team*. Renaming someone there renames them on every app.
+- **Due date:** set it in *Details*, or from a card's quick menu with one-tap offsets (+3 days, +1 week, End of month…). Cards show a colour badge: **red = overdue**, **amber = due soon** (within 7 days by default; adjustable), **green = on track**.
+- **PM verification:** a *Pass / Fail* toggle with notes. The project manager marks a build pass as approved or failed; tapping the active button again clears it. The time, stage and version are recorded, the devlog gets an entry, and the card shows a *PM pass* or *PM fail* badge. If the app has moved on since the review, the panel says so. Duplicated apps start unreviewed.
+- **GitHub repository** and **file paths** (local file references, one per line): plain text, shown exactly as typed and never turned into links, with a *Copy* button. Slipway never opens or uploads the files.
+
 ### Launch goal
 
 Set a target, for example "30 apps by Dec 31, 2027". **Insights** then shows the launches still needed, the monthly pace that requires, your actual recent pace, a projected finish date, and how many apps are already past Idea.
@@ -85,8 +94,9 @@ Set a target, for example "30 apps by Dec 31, 2027". **Insights** then shows the
 **Board**
 - Swipeable columns that snap into place, plus stage chips to jump between them. On tablets and desktop all columns sit side by side.
 - **Drag & drop by touch:** long-press to lift a card, drag across columns, and the board pages sideways at the edge. Cards keep a manual order, or you can sort by priority, ICE, due date, last update, age or name.
-- **Long-press without moving** opens quick actions: move to stage, focus, timer, pause, block, duplicate, archive.
-- Cards show only what you choose: pitch, priority, platforms, due date, checklist progress, next criterion, days in stage, ICE, tags, version.
+- **Long-press without moving** opens quick actions: move to stage, due date, assign, PM verification, focus, timer, pause, block, duplicate, archive.
+- **Badges:** priority (P1 / P2 / P3, plus *Low* for P4), one per platform (Android, iOS, Web…), one per assignee, the due-date status, and PM pass/fail.
+- Cards show only what you choose: pitch, priority, platforms, assignees, PM verification, due date, checklist progress, next criterion, days in stage, ICE, tags, version, GitHub repo (plain text), file paths (plain text; off by default).
 - Quick add from the FAB or a column's **+**. **Bulk add** creates one app per line from a list of ideas (`Name — pitch`).
 
 **App page**
@@ -94,7 +104,9 @@ Set a target, for example "30 apps by Dec 31, 2027". **Insights** then shows the
 - Focus / Timer / Pause / Block toggles.
 - Panels:
   - exit criteria for every stage
-  - details: priority, platforms, category, monetization, effort, target date, version, package ID with suggestion and validation, tags
+  - PM verification: pass/fail toggle and notes
+  - details: priority, platforms, assigned to, category, monetization, effort, due date with status badge, version, package ID with suggestion and validation, tags
+  - repository & files: GitHub URL and local file paths, as plain text
   - ICE sliders and the closed-test countdown
   - launch info and metrics: installs, rating, revenue
   - links: repo, store listing, privacy policy…
@@ -103,11 +115,11 @@ Set a target, for example "30 apps by Dec 31, 2027". **Insights** then shows the
 
 **Apps list**
 - Every app on one screen with a pipeline progress ring each.
-- Group by stage, priority, category, platform or monetization. Sort by pipeline order, progress, priority, ICE, due date, last update, age or name.
-- **Bulk select** (long-press or *Select*): move, set priority, add a tag, archive or delete many apps at once.
+- Group by stage, priority, category, platform, monetization or assignee. Sort by pipeline order, progress, priority, ICE, due date, last update, age or name.
+- **Bulk select** (long-press or *Select*): move, set priority, assign, add a tag, archive or delete many apps at once.
 - An archive view that lets you restore apps.
 
-**Search & filters:** search across names, pitches, notes, tags, categories, platforms and package IDs (all words must match). Filter by priority, platform, category, tag and flags (focus, blocked, paused, overdue, stale, in closed test, timer running). Filters apply to both the board and the list.
+**Search & filters:** search across names, pitches, notes, tags, categories, platforms, package IDs, assignees, GitHub URLs, file paths and verification notes (all words must match). Filter by priority, platform, assignee (or unassigned), category, tag and flags (focus, blocked, paused, overdue, due soon, stale, in closed test, timer running, PM pass, PM fail). Filters apply to both the board and the list.
 
 **Insights:** goal and pace, a pipeline breakdown, launches per month (each chart has a "show as table" option), median idea→launch and build→launch cycle time, average days per stage with the bottleneck named, time logged per app, a portfolio mix, and outcomes (total installs and revenue, average rating, kill rate, archive reasons).
 
@@ -127,8 +139,8 @@ Everything under **Settings**:
 - **Studio:** name, launch goal (count and deadline), package-ID prefix (e.g. `com.yourstudio.`) used for suggestions.
 - **Stages:** rename, recolor, reorder, add or delete stages (existing apps are moved somewhere you choose), hide a stage, set WIP limits, mark which stages count as "launched", and edit each stage's exit-criteria template. **Add to N apps** copies the template into apps already in that stage.
 - **Board:** in-column sort, which fields cards show, compact cards, show or hide paused apps.
-- **Workflow rules:** criteria gate on/off, WIP warnings, auto-apply checklists, stale-after days, focus limit, closed-test testers and days.
-- **Custom lists:** platforms, categories, monetization models and effort sizes. Renaming a value updates every app that uses it.
+- **Workflow rules:** criteria gate on/off, WIP warnings, auto-apply checklists, stale-after days, due-soon window, focus limit, closed-test testers and days.
+- **Custom lists:** platforms, categories, monetization models, effort sizes and your AI team. Renaming a value updates every app that uses it.
 - **Appearance:** light, dark or system theme; accent color; haptics.
 
 ---
@@ -139,7 +151,8 @@ Everything under **Settings**:
 - **Automatic snapshots:** one per day you use the app, plus one before every import, restore, sample load and erase. The last 10 of each kind are kept and can be restored from *Settings → Automatic snapshots*.
 - **Undo:** most changes show an *Undo* toast.
 - **Backups:** *Settings → Back up now* saves a complete `slipway-backup-YYYY-MM-DD.json`. Restoring offers **Merge** (keeps the newer copy of each app) or **Replace**. A reminder appears on the Focus tab when your last backup is older than the number of days you set (default 7).
-- **CSV export** for spreadsheets, and a **Markdown** summary of the whole board for notes or a devlog.
+- **CSV export** for spreadsheets, and a **Markdown** summary of the whole board for notes or a devlog. The CSV keeps its original columns in the same order; due status, assignees, GitHub, file paths and PM verification are added at the end.
+- **Older backups still restore:** apps saved before a field existed get empty defaults for it.
 
 Back up before you uninstall the app or clear its data; both delete everything. The APK allows Android's Auto Backup, which may restore app data on a new phone. Treat the JSON backup as the copy you rely on.
 
@@ -172,12 +185,13 @@ npm test             # end-to-end tests on an emulated Pixel 7 (touch input)
 SHOTS=1 npm test     # ...and save screenshots to tests/screenshots/
 ```
 
-The e2e suite (`tests/e2e.cjs`) runs 19 tests against the real app in headless Chromium, using CDP touch events for the drag tests. It covers:
+The e2e suite (`tests/e2e.cjs`) runs 27 tests against the real app in headless Chromium, using CDP touch events for the drag tests. It covers:
 - onboarding, quick add, persistence across reloads
 - the criteria gate and undo
 - touch drag between columns, the long-press menu, and the back button
 - search and filters, the Focus, Insights and Apps tabs, settings and the stage editor
 - backup and restore, offline loading through the service worker
+- GitHub/file-path fields staying plain text, assignee badges and roster chips, overdue/soon/on-track due badges, P1–P3 and per-platform badges, PM pass/fail with notes, the new filters, bulk assign, CSV columns, and restoring a backup made before these fields existed
 - the native bridge contract with a fake `SlipwayNative` (the same calls the APK makes)
 - no console errors
 

@@ -6,7 +6,7 @@ import {
 import {
   PRIORITIES, SWATCHES, EMOJIS, stageById, stageIndex, progress, iceScore, testInfo, totalMinutes, fmtMinutes, fmtDate,
   fmtDateTime, fmtClock, ymd, uid, logEvent, touch, suggestPackageId, validPackageId, isLaunched, daysInStage, dueInfo,
-  stageDurations, DAY, ago,
+  stageDurations, DAY, ago, assignees, joinAssignees, VERIFY, emptyVerification, filePaths,
 } from './model.js';
 import {
   moveApp, toggleFocus, togglePause, toggleBlocked, toggleTimer, archiveApp, restoreApp, deleteApp, duplicateApp, applyTemplate,
@@ -69,10 +69,12 @@ function render(ctx) {
     app.archived ? h('div', { class: 'banner' }, h('span', { class: 'ic' }, icon('archive')), h('div', { class: 'txt' }, h('b', null, 'Archived'), app.archivedReason ? ` — ${app.archivedReason}` : ''), h('button', { class: 'btn small', onclick: () => restoreApp(app.id) }, 'Restore')) : null,
     app.blocked ? h('div', { class: 'banner', style: 'background:var(--danger-soft);margin-top:12px' }, h('span', { class: 'ic', style: 'color:var(--danger)' }, icon('block')), h('div', { class: 'txt' }, h('b', null, 'Blocked: '), app.blocked), h('button', { class: 'btn small', onclick: () => toggleBlocked(app.id) }, 'Unblock')) : null,
     panel(ctx, 'criteria', 'checklist', `${stage.name} exit criteria`, summaryProgress(app), criteriaPanel(ctx, state, app)),
+    panel(ctx, 'verify', 'shield', 'PM verification', verifySummary(app), verifyPanel(state, app)),
     panel(ctx, 'details', 'edit', 'Details', detailsSummary(app), detailsPanel(state, app)),
     stageIndex(state, app.stage) <= 1 || ctx.openPanels.has('ice') ? panel(ctx, 'ice', 'bolt', 'Idea score (ICE)', `ICE ${iceScore(app).toFixed(1)}`, icePanel(app)) : null,
     !stage.done || app.test.startedAt ? panel(ctx, 'test', 'users', 'Closed testing', testSummary(state, app), testPanel(state, app)) : null,
     panel(ctx, 'launch', 'rocket', 'Launch & metrics', isLaunched(state, app) ? `Launched ${fmtDate(app.launchedAt)}` : 'Not launched', launchPanel(state, app)),
+    panel(ctx, 'repo', 'branch', 'Repository & files', repoSummary(app), repoPanel(app)),
     panel(ctx, 'links', 'link', 'Links', app.links.length ? `${app.links.length}` : '', linksPanel(ctx, app)),
     panel(ctx, 'notes', 'note', 'Notes', app.notes ? `${app.notes.length} chars` : '', notesPanel(app)),
     panel(ctx, 'time', 'timer', 'Time', fmtMinutes(totalMinutes(app)), timePanel(ctx, app)),
@@ -251,15 +253,17 @@ function detailsPanel(state, app) {
       segmented(PRIORITIES.map(p => ({ value: p.value, label: p.name })), app.priority, (v) => change(app.id, a => { a.priority = v; }))),
     s.platforms.length ? h('div', { class: 'field' }, h('div', { class: 'field-label' }, 'Platforms'),
       chipToggles([...new Set([...s.platforms, ...app.platforms])], app.platforms, (v) => edit(app.id, a => { a.platforms = v; }))) : null,
+    assigneeField(state, app),
     h('div', { class: 'grid2', style: 'margin-bottom:14px' },
       h('div', { class: 'field' }, h('label', null, 'Category'), sel(s.categories, app.category, (v) => edit(app.id, a => { a.category = v; }))),
       h('div', { class: 'field' }, h('label', null, 'Monetization'), sel(s.monetization, app.monetization, (v) => edit(app.id, a => { a.monetization = v; })))),
     s.efforts.length ? h('div', { class: 'field' }, h('div', { class: 'field-label' }, 'Effort'),
       chipToggles(s.efforts, app.effort ? [app.effort] : [], (v) => edit(app.id, a => { a.effort = v[0] || ''; }), { single: true })) : null,
     h('div', { class: 'grid2', style: 'margin-bottom:14px' },
-      h('div', { class: 'field' }, h('label', null, 'Target date'),
-        (() => { const el = h('input', { class: 'input', type: 'date', value: app.targetDate || '' }); el.addEventListener('change', () => change(app.id, a => { a.targetDate = el.value; })); return el; })(),
-        due ? h('div', { class: 'hint', style: due.overdue ? 'color:var(--danger)' : '' }, due.label) : null),
+      h('div', { class: 'field' }, h('label', null, 'Due date'),
+        (() => { const el = h('input', { class: 'input', type: 'date', value: app.targetDate || '', 'aria-label': 'Due date' }); el.addEventListener('change', () => change(app.id, a => { a.targetDate = el.value; })); return el; })(),
+        due ? h('div', { class: 'due-line' }, h('span', { class: 'tag ' + due.cls }, icon('calendar', 'xs'), due.statusLabel), h('span', { class: 'hint' }, due.label),
+          h('button', { class: 'linkish', onclick: () => change(app.id, a => { a.targetDate = ''; }) }, 'Clear')) : null),
       h('div', { class: 'field' }, h('label', null, 'Version'), text(app.version, '0.1.0', (v) => edit(app.id, a => { a.version = v; }), { mono: true, attrs: { inputmode: 'decimal', dataset: { focusKey: 'ver' } } }))),
     h('div', { class: 'field' }, h('label', null, 'Package / bundle ID'),
       h('div', { class: 'row' }, h('div', { class: 'grow' }, pkg),
@@ -283,6 +287,118 @@ function tagsField(state, app) {
     app.tags.length ? h('div', { class: 'chips' }, app.tags.map(t => h('button', { class: 'chip on', 'aria-label': `Remove tag ${t}`, onclick: () => change(app.id, a => { a.tags = a.tags.filter(x => x !== t); }) }, '#' + t, icon('close', 'xs x')))) : null,
     input,
     suggestions.length ? h('div', { class: 'chips' }, suggestions.map(t => h('button', { class: 'chip', onclick: () => change(app.id, a => { a.tags = [...a.tags, t]; }) }, icon('plus', 'xs'), t))) : null);
+}
+
+// ---------------- Assigned to ----------------
+/** Free-text "Assigned to" (AI role names), with one-tap chips from the team roster in Settings. */
+function assigneeField(state, app) {
+  const input = h('input', {
+    class: 'input', value: app.assignedTo || '', placeholder: 'e.g. Claude, v0', enterkeyhint: 'done', autocapitalize: 'words',
+    autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Assigned to', dataset: { focusKey: 'assignee' },
+  });
+  const save = debounce(() => edit(app.id, a => { a.assignedTo = input.value.trim(); }), 350);
+  const chips = h('div', { class: 'chips', style: 'margin-top:8px' });
+  const draw = () => {
+    const cur = assignees({ assignedTo: input.value });
+    const has = (n) => cur.some(x => x.toLowerCase() === n.toLowerCase());
+    h(clear(chips), null, state.settings.team.map(name => h('button', {
+      type: 'button', class: 'chip' + (has(name) ? ' on' : ''), 'aria-pressed': String(has(name)),
+      onclick: () => {
+        const list = assignees({ assignedTo: input.value });
+        input.value = joinAssignees(has(name) ? list.filter(x => x.toLowerCase() !== name.toLowerCase()) : [...list, name]);
+        save(); save.flush(); draw();
+      },
+    }, icon(has(name) ? 'check' : 'plus', 'xs'), name)));
+  };
+  input.addEventListener('input', () => { save(); draw(); });
+  input.addEventListener('change', () => save.flush());
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+  draw();
+  return h('div', { class: 'field' }, h('label', null, 'Assigned to'), input, chips,
+    h('div', { class: 'hint', style: 'margin-top:4px' }, 'Separate several with commas. Edit the roster in Settings → Custom lists → AI team.'));
+}
+
+// ---------------- PM verification ----------------
+function verifySummary(app) {
+  const v = app.verification;
+  return v?.status ? `${VERIFY[v.status].label}${v.at ? ' · ' + fmtDate(v.at) : ''}` : 'not reviewed';
+}
+function verifyPanel(state, app) {
+  const v = { ...emptyVerification(), ...app.verification };
+  const notes = h('textarea', { class: 'textarea', rows: 3, placeholder: 'What was checked, what failed, what to fix before the next pass…', 'aria-label': 'Verification notes', dataset: { focusKey: 'verify-notes' } });
+  notes.value = v.notes || '';
+  autosize(notes);
+  const saveNotes = debounce(() => edit(app.id, a => { a.verification = { ...emptyVerification(), ...a.verification, notes: notes.value }; }), 400);
+  notes.addEventListener('input', saveNotes);
+  notes.addEventListener('blur', () => saveNotes.flush());
+  const setStatus = (status) => {
+    saveNotes.flush();
+    haptic(10);
+    change(app.id, a => {
+      const prev = { ...emptyVerification(), ...a.verification };
+      const next = prev.status === status ? '' : status; // tap the active one again to clear
+      a.verification = { ...prev, status: next, at: next ? Date.now() : null, stage: next ? a.stage : '', version: next ? a.version || '' : '' };
+      logEvent(a, { type: 'verify', status: next, stage: a.stage, version: a.version || '' });
+    });
+  };
+  const btn = (status) => {
+    const on = v.status === status, d = VERIFY[status];
+    return h('button', { class: 'd-act' + (on ? ' on ' + d.cls : ''), 'aria-pressed': String(on), dataset: { verify: status }, onclick: () => setStatus(status) },
+      icon(d.icon), on ? (status === 'pass' ? 'Approved' : 'Failed') : d.label);
+  };
+  const st = v.stage ? state.stages.find(x => x.id === v.stage) : null;
+  return h('div', null,
+    h('p', { class: 'msg small-text' }, 'Project-manager sign-off for the current build pass. Tap Pass or Fail; tap it again to clear.'),
+    h('div', { class: 'd-actions two' }, btn('pass'), btn('fail')),
+    v.status ? h('div', { class: 'due-line', style: 'margin-top:10px' },
+      h('span', { class: 'tag ' + VERIFY[v.status].cls }, icon('shield', 'xs'), VERIFY[v.status].badge),
+      h('span', { class: 'hint' }, `${v.status === 'pass' ? 'Approved' : 'Marked failed'} ${fmtDateTime(v.at)}${st ? ` · ${st.name}` : ''}${v.version ? ` · v${v.version}` : ''}`)) : null,
+    v.status && st && v.stage !== app.stage ? h('div', { class: 'small-text', style: 'color:var(--warn);margin-top:6px' }, `This review was for ${st.name}; the app is now in ${stageById(state, app.stage).name}.`) : null,
+    h('div', { class: 'field', style: 'margin:12px 0 0' }, h('label', null, 'Notes'), notes));
+}
+
+// ---------------- Repository & files ----------------
+function repoSummary(app) {
+  const n = filePaths(app).length;
+  return [app.github ? 'GitHub' : '', n ? `${n} file${n > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
+}
+async function copyText(text, what) {
+  if (!text.trim()) return;
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const ta = h('textarea', { style: 'position:fixed;opacity:0' });
+    ta.value = text; document.body.append(ta); ta.select();
+    try { document.execCommand('copy'); } finally { ta.remove(); }
+  }
+  toast(`Copied ${what}`);
+}
+/** GitHub URL and local file references: stored and shown as plain text, never turned into links. */
+function repoPanel(app) {
+  const gh = h('input', {
+    class: 'input mono', type: 'text', value: app.github || '', placeholder: 'https://github.com/you/repo', inputmode: 'url',
+    autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'GitHub repository URL', dataset: { focusKey: 'github' },
+  });
+  const saveGh = debounce(() => edit(app.id, a => { a.github = gh.value.trim(); }), 350);
+  gh.addEventListener('input', saveGh);
+  gh.addEventListener('change', () => saveGh.flush());
+  const fp = h('textarea', {
+    class: 'textarea mono', rows: 2, placeholder: '~/AndroidStudioProjects/MyApp\n~/Design/myapp-icons.fig', autocapitalize: 'off', spellcheck: 'false',
+    'aria-label': 'File paths', dataset: { focusKey: 'files' },
+  });
+  fp.value = app.filePath || '';
+  autosize(fp);
+  const saveFp = debounce(() => edit(app.id, a => { a.filePath = fp.value.replace(/\s+$/, ''); }), 400);
+  fp.addEventListener('input', saveFp);
+  fp.addEventListener('blur', () => saveFp.flush());
+  const copy = (get, what) => h('button', { class: 'btn small', 'aria-label': `Copy ${what}`, onclick: () => copyText(get(), what) }, icon('copy', 'sm'), 'Copy');
+  return h('div', null,
+    h('div', { class: 'field' }, h('label', null, 'GitHub repository'),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, gh), copy(() => gh.value, 'GitHub URL')),
+      h('div', { class: 'hint' }, 'Plain text: kept exactly as typed, never turned into a link.')),
+    h('div', { class: 'field', style: 'margin-bottom:0' }, h('label', null, 'File paths'), fp,
+      h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start;margin-top:6px' },
+        h('div', { class: 'hint' }, 'Local file references, one per line. Slipway only stores the text; it never opens or uploads files.'),
+        copy(() => fp.value, 'file paths'))));
 }
 
 // ---------------- ICE ----------------
@@ -440,6 +556,7 @@ function describe(state, e) {
     case 'archived': return [`Archived${e.reason ? `: ${e.reason}` : ''}`, 'bad'];
     case 'restored': return ['Restored', 'good'];
     case 'test': return [e.text || 'Closed test updated', 'note'];
+    case 'verify': return e.status ? [`PM verification: ${VERIFY[e.status]?.label || e.status}${e.stage ? ` (${sn(e.stage)}${e.version ? ` · v${e.version}` : ''})` : ''}`, e.status === 'pass' ? 'good' : 'bad'] : ['PM verification cleared', ''];
     default: return [e.text || e.type, ''];
   }
 }

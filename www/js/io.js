@@ -2,7 +2,7 @@
 // Android wrapper (which exposes window.SlipwayNative for files & sharing).
 import { getState, setState, snapshot, update, migrate } from './store.js';
 import { toast, confirmDialog } from './ui.js';
-import { ymd, stageById, progress, PRIORITIES, totalMinutes, iceScore, fmtDate, daysInStage } from './model.js';
+import { ymd, stageById, progress, PRIORITIES, totalMinutes, iceScore, fmtDate, daysInStage, dueInfo, assignees, filePaths, VERIFY } from './model.js';
 
 const native = () => window.SlipwayNative;
 
@@ -95,13 +95,16 @@ const csvCell = (v) => {
 };
 export function exportCsv() {
   const state = getState();
-  const head = ['Name', 'Stage', 'Status', 'Priority', 'Pitch', 'Platforms', 'Category', 'Monetization', 'Effort', 'Tags', 'ICE', 'Target date', 'Version', 'Package ID', 'Stage checklist', 'Days in stage', 'Hours logged', 'Created', 'Launched', 'Installs', 'Rating', 'Revenue/mo'];
+  const head = ['Name', 'Stage', 'Status', 'Priority', 'Pitch', 'Platforms', 'Category', 'Monetization', 'Effort', 'Tags', 'ICE', 'Target date', 'Version', 'Package ID', 'Stage checklist', 'Days in stage', 'Hours logged', 'Created', 'Launched', 'Installs', 'Rating', 'Revenue/mo',
+    'Due status', 'Assigned to', 'GitHub', 'File paths', 'PM verification', 'Verified at', 'Verification notes'];
   const rows = state.apps.map(a => {
     const p = progress(a);
     const status = a.archived ? 'Archived' : a.blocked ? 'Blocked' : a.paused ? 'Paused' : 'Active';
     return [a.name, stageById(state, a.stage).name, status, PRIORITIES[a.priority - 1]?.name, a.tagline, a.platforms.join('; '), a.category, a.monetization, a.effort, a.tags.join('; '),
       iceScore(a), a.targetDate, a.version, a.packageId, p.total ? `${p.done}/${p.total}` : '', daysInStage(a), (totalMinutes(a) / 60).toFixed(1),
-      ymd(a.createdAt), a.launchedAt ? ymd(a.launchedAt) : '', a.metrics.installs, a.metrics.rating, a.metrics.revenue];
+      ymd(a.createdAt), a.launchedAt ? ymd(a.launchedAt) : '', a.metrics.installs, a.metrics.rating, a.metrics.revenue,
+      dueInfo(state, a)?.statusLabel || '', assignees(a).join('; '), a.github || '', filePaths(a).join('; '),
+      VERIFY[a.verification?.status]?.label || '', a.verification?.at ? ymd(a.verification.at) : '', a.verification?.notes || ''];
   });
   const csv = [head, ...rows].map(r => r.map(csvCell).join(',')).join('\n');
   downloadFile(`slipway-apps-${ymd()}.csv`, 'text/csv', '﻿' + csv);
@@ -115,11 +118,22 @@ export function appToMarkdown(state, app) {
   lines.push('', `**Stage:** ${st.name} (${daysInStage(app)}d) · **Priority:** ${PRIORITIES[app.priority - 1]?.name}${app.platforms.length ? ` · **Platforms:** ${app.platforms.join(', ')}` : ''}`);
   const facts = [app.packageId && `**Package:** \`${app.packageId}\``, app.version && `**Version:** ${app.version}`, app.targetDate && `**Target:** ${fmtDate(app.targetDate, { year: true })}`, app.category && `**Category:** ${app.category}`, app.monetization && `**Model:** ${app.monetization}`].filter(Boolean);
   if (facts.length) lines.push(facts.join(' · '));
+  const due = dueInfo(state, app);
+  const team = [assignees(app).length && `**Assigned to:** ${assignees(app).join(', ')}`, due && `**Due:** ${due.statusLabel} (${due.label})`].filter(Boolean);
+  if (team.length) lines.push(team.join(' · '));
   if (app.blocked) lines.push('', `⛔ **Blocked:** ${app.blocked}`);
+  const v = app.verification;
+  if (v?.status) lines.push('', `**PM verification:** ${VERIFY[v.status].label}${v.at ? ` · ${fmtDate(v.at, { year: true })}` : ''}${v.stage ? ` · ${stageById(state, v.stage).name}` : ''}`);
+  if (v?.notes?.trim()) lines.push(...v.notes.trim().split('\n').map(l => `> ${l}`));
   const list = app.checklists[app.stage] || [];
   if (list.length) {
     const p = progress(app);
     lines.push('', `## ${st.name} exit criteria (${p.done}/${p.total})`, ...list.map(x => `- [${x.done ? 'x' : ' '}] ${x.text}`));
+  }
+  if (app.github || filePaths(app).length) {
+    lines.push('', '## Repository & files');
+    if (app.github) lines.push(`- GitHub: \`${app.github}\``);
+    for (const f of filePaths(app)) lines.push(`- \`${f}\``);
   }
   if (app.links.length) lines.push('', '## Links', ...app.links.map(l => `- ${l.label}: ${l.url}`));
   if (app.notes.trim()) lines.push('', '## Notes', app.notes.trim());
@@ -135,7 +149,7 @@ export function boardToMarkdown(state) {
     lines.push('', `## ${st.name} (${apps.length})`);
     for (const a of apps) {
       const p = progress(a);
-      lines.push(`- ${a.emoji} **${a.name}**${a.tagline ? ` — ${a.tagline}` : ''}${p.total && !st.done ? ` (${p.done}/${p.total})` : ''}${a.blocked ? ' ⛔' : ''}${a.paused ? ' ⏸' : ''}`);
+      lines.push(`- ${a.emoji} **${a.name}**${a.tagline ? ` — ${a.tagline}` : ''}${p.total && !st.done ? ` (${p.done}/${p.total})` : ''}${a.blocked ? ' ⛔' : ''}${a.paused ? ' ⏸' : ''}${assignees(a).length ? ` · @${assignees(a).join(', @')}` : ''}${a.verification?.status ? ` · PM ${VERIFY[a.verification.status].label.toLowerCase()}` : ''}`);
     }
   }
   return lines.join('\n');

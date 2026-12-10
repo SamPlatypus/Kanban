@@ -4,6 +4,7 @@ import { h, icon, toast, confirmDialog, promptDialog, menuSheet, openSheet, hapt
 import {
   newApp, stageById, stageIndex, openCriteria, wipCount, applyStageChange, logEvent, touch, uid,
   startTimer as startT, stopTimer as stopT, fmtMinutes, PRIORITIES, isLaunched, ensureChecklist, suggestPackageId,
+  ymd, dueInfo, assignees, joinAssignees, emptyVerification, fmtDate, DAY,
 } from './model.js';
 
 let hooks = { openDetail: () => {} };
@@ -162,6 +163,7 @@ export function duplicateApp(id) {
     c.id = uid(); c.name = a.name + ' (copy)'; c.createdAt = c.updatedAt = c.stageAt = Date.now();
     c.rank = a.rank + 0.5; c.focus = false; c.time = { entries: [], running: null }; c.launchedAt = isLaunched(s, a) ? Date.now() : null;
     c.history = [{ t: Date.now(), type: 'created', stage: c.stage, note: `Duplicated from ${a.name}` }];
+    c.verification = emptyVerification(); // a copy has not been reviewed
     s.apps.push(c); copyId = c.id;
   }, { undo: 'duplicate' });
   toast('Duplicated', { action: 'Open', onAction: () => openDetail(copyId) });
@@ -190,6 +192,9 @@ export async function cardMenu(id) {
     { sep: true },
     ...s.stages.map(st => ({ label: `Move to ${st.name}`, value: 'move:' + st.id, color: st.color, current: st.id === app.stage })),
     { sep: true },
+    { label: 'Due date…', value: 'due', icon: 'calendar', hint: app.targetDate ? fmtDate(app.targetDate) : '' },
+    { label: 'Assign to…', value: 'assign', icon: 'bot', hint: assignees(app).join(', ') },
+    { label: 'PM verification…', value: 'verify', icon: 'shield', hint: app.verification?.status === 'pass' ? 'Pass' : app.verification?.status === 'fail' ? 'Fail' : '' },
     { label: app.focus ? 'Unpin from Focus' : 'Pin to Focus', value: 'focus', icon: 'star' },
     { label: app.time.running ? 'Stop timer' : 'Start timer', value: 'timer', icon: app.time.running ? 'stop' : 'timer' },
     { label: app.paused ? 'Resume' : 'Pause', value: 'pause', icon: app.paused ? 'play' : 'pause' },
@@ -202,6 +207,9 @@ export async function cardMenu(id) {
   if (!v) return;
   if (v === 'open') openDetail(id);
   else if (v.startsWith('move:')) moveApp(id, v.slice(5));
+  else if (v === 'due') dueDateSheet(id);
+  else if (v === 'assign') assignSheet([id]);
+  else if (v === 'verify') openDetail(id, { panel: 'verify' });
   else if (v === 'focus') toggleFocus(id);
   else if (v === 'timer') toggleTimer(id);
   else if (v === 'pause') togglePause(id);
@@ -209,6 +217,73 @@ export async function cardMenu(id) {
   else if (v === 'dup') duplicateApp(id);
   else if (v === 'archive') archiveApp(id);
   else if (v === 'delete') deleteApp(id);
+}
+
+// ---------------- Due date & assignment sheets ----------------
+/** Pick a due date for one app, with one-tap offsets. Writes the same field as the Details panel. */
+export function dueDateSheet(id) {
+  const app = find(getState(), id);
+  if (!app) return;
+  const input = h('input', { class: 'input', type: 'date', value: app.targetDate || '', 'aria-label': 'Due date' });
+  const status = h('div', { class: 'due-line' });
+  const drawStatus = () => {
+    const d = input.value ? dueInfo(getState(), { ...app, targetDate: input.value }) : null;
+    status.replaceChildren(...(d ? [h('span', { class: 'tag ' + d.cls }, icon('calendar', 'xs'), d.statusLabel), h('span', { class: 'hint' }, d.label)] : []));
+  };
+  input.addEventListener('input', drawStatus);
+  input.addEventListener('change', drawStatus);
+  const offset = (days) => { input.value = ymd(Date.now() + days * DAY); drawStatus(); };
+  const endOfMonth = () => { const d = new Date(); input.value = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0)); drawStatus(); };
+  const quick = [['Today', () => offset(0)], ['+3 days', () => offset(3)], ['+1 week', () => offset(7)], ['+2 weeks', () => offset(14)], ['+1 month', () => offset(30)], ['End of month', endOfMonth]];
+  drawStatus();
+  const save = (value) => {
+    update(s => { const a = find(s, id); if (a) { a.targetDate = value; touch(a); } }, { undo: 'due date' });
+    sheet.close();
+  };
+  const sheet = openSheet({
+    title: `Due date · ${app.name}`,
+    body: h('div', null,
+      h('div', { class: 'field' }, input, status),
+      h('div', { class: 'chips' }, quick.map(([label, fn]) => h('button', { type: 'button', class: 'chip', onclick: fn }, label)))),
+    footer: [
+      app.targetDate ? h('button', { class: 'btn ghost', onclick: () => save('') }, 'Clear') : null,
+      h('button', { class: 'btn ghost', onclick: () => sheet.close() }, 'Cancel'),
+      h('button', { class: 'btn primary', onclick: () => save(input.value) }, 'Save'),
+    ].filter(Boolean),
+  });
+}
+
+/** Set "Assigned to" for one or many apps (free text + team roster chips). */
+export function assignSheet(ids, { onDone } = {}) {
+  const s = getState();
+  const apps = ids.map(id => find(s, id)).filter(Boolean);
+  if (!apps.length) return;
+  const same = apps.every(a => (a.assignedTo || '') === (apps[0].assignedTo || ''));
+  const input = h('input', { class: 'input', value: same ? apps[0].assignedTo || '' : '', placeholder: same ? 'e.g. Claude, v0' : 'Mixed — type to replace for all', autocapitalize: 'words', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', 'aria-label': 'Assigned to' });
+  const chips = h('div', { class: 'chips', style: 'margin-top:10px' });
+  const draw = () => {
+    const cur = assignees({ assignedTo: input.value });
+    const has = (n) => cur.some(x => x.toLowerCase() === n.toLowerCase());
+    chips.replaceChildren(...s.settings.team.map(name => h('button', {
+      type: 'button', class: 'chip' + (has(name) ? ' on' : ''), 'aria-pressed': String(has(name)),
+      onclick: () => { input.value = joinAssignees(has(name) ? cur.filter(x => x.toLowerCase() !== name.toLowerCase()) : [...cur, name]); draw(); },
+    }, icon(has(name) ? 'check' : 'plus', 'xs'), name)));
+  };
+  input.addEventListener('input', draw);
+  draw();
+  const save = () => {
+    const value = joinAssignees(assignees({ assignedTo: input.value }));
+    update(st => { for (const id of ids) { const a = find(st, id); if (a) { a.assignedTo = value; touch(a); } } }, { undo: ids.length > 1 ? 'assign apps' : 'assign' });
+    toast(value ? `Assigned to ${value}` : (ids.length > 1 ? `Unassigned ${ids.length} apps` : 'Unassigned'));
+    sheet.close();
+    onDone?.();
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+  const sheet = openSheet({
+    title: ids.length > 1 ? `Assign ${ids.length} apps` : `Assign · ${apps[0].name}`,
+    body: h('div', { class: 'field' }, input, chips, h('div', { class: 'hint', style: 'margin-top:8px' }, 'Tap names from your AI team, or type any role. Separate several with commas.')),
+    footer: [h('button', { class: 'btn ghost', onclick: () => sheet.close() }, 'Cancel'), h('button', { class: 'btn primary', onclick: save }, 'Save')],
+  });
 }
 
 // ---------------- Quick add ----------------

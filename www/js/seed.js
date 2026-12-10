@@ -1,5 +1,5 @@
 // A realistic demo studio so every view has something to show.
-import { emptyState, ensureChecklist, uid, DAY, ymd } from './model.js';
+import { emptyState, ensureChecklist, uid, DAY, ymd, emptyVerification } from './model.js';
 
 export function sampleState(keepSettings) {
   const s = emptyState();
@@ -23,6 +23,7 @@ export function sampleState(keepSettings) {
       metrics: { installs: '', rating: '', revenue: '', ...(o.metrics || {}) }, time: { entries: [], running: null }, paused: !!o.paused,
       blocked: o.blocked || '', focus: !!o.focus, archived: !!o.archived, archivedReason: o.archivedReason || '', archivedAt: o.archived ? ago(3) : null,
       history: [], createdAt, updatedAt: ago(o.updated ?? 1), stageAt: ago(path[path.length - 1][1]),
+      github: '', assignedTo: '', filePath: '', verification: emptyVerification(),
     };
     a.history.push({ t: createdAt, type: 'created', stage: path[0][0] });
     for (let i = 1; i < path.length; i++) a.history.push({ t: ago(path[i][1]), type: 'stage', from: path[i - 1][0], to: path[i][0] });
@@ -94,5 +95,30 @@ export function sampleState(keepSettings) {
     // Archived
     mk({ name: 'Grocery Genie', emoji: '🛒', color: '#ffb547', tagline: 'Shared shopping lists with aisle sorting', category: 'Lifestyle', path: [['idea', 100]], archived: true, archivedReason: 'Market too crowded' }),
   ];
+
+  // Team, repo, files and PM review for the demo (all plain text).
+  const extra = {
+    'Sprout Log': { team: 'Claude' },
+    'Tab Splitter': { team: 'v0' },
+    'Hydra': { team: 'Claude, v0', github: 'https://github.com/platypus-apps/hydra', files: '~/AndroidStudioProjects/Hydra\n~/Design/hydra-icons.fig', verify: ['pass', 3, 'Core loop and offline states checked on a Pixel 6a. Good to continue.'] },
+    'Flashdeck': { team: 'Claude', github: 'https://github.com/platypus-apps/flashdeck', verify: ['fail', 2, 'Sync conflicts lose cards when two devices edit the same deck. Fix before the next pass.'] },
+    'Receipt Vault': { team: 'Lovable', github: 'https://github.com/platypus-apps/receipt-vault' },
+    'Shift Clock': { team: 'Claude, Grok', github: 'https://github.com/platypus-apps/shift-clock', files: '~/AndroidStudioProjects/ShiftClock\n~/Keys/shiftclock-upload.jks', verify: ['pass', 6, 'Build pass approved: overtime maths verified against 3 real payslips.'] },
+    'Dice Night': { team: 'Grok', github: 'https://github.com/platypus-apps/dice-night' },
+    'Sleep Score': { team: 'Claude', github: 'https://github.com/platypus-apps/sleep-score', files: '~/Store/sleep-score/screenshots', verify: ['pass', 4, 'Store listing, screenshots and Data safety form reviewed.'] },
+    'Habit Streaks': { github: 'https://github.com/platypus-apps/habit-streaks' },
+  };
+  for (const a of s.apps) {
+    const x = extra[a.name];
+    if (!x) continue;
+    a.assignedTo = x.team || '';
+    a.github = x.github || '';
+    a.filePath = x.files || '';
+    if (x.verify) {
+      const [status, days, notes] = x.verify;
+      a.verification = { status, notes, at: ago(days), stage: a.stage, version: a.version };
+      a.history.push({ t: ago(days), type: 'verify', status, stage: a.stage, version: a.version });
+    }
+  }
   return s;
 }

@@ -1,6 +1,6 @@
 // Local-first persistence: IndexedDB (falls back to localStorage), debounced
 // writes, undo stack, daily rolling snapshots, cross-tab sync.
-import { emptyState, defaultSettings, SCHEMA_VERSION, ymd, uid } from './model.js';
+import { emptyState, defaultSettings, emptyVerification, SCHEMA_VERSION, ymd, uid } from './model.js';
 
 const DB_NAME = 'slipway';
 const LS_KEY = 'slipway.state.v1';
@@ -85,6 +85,8 @@ export function migrate(raw) {
   s.settings.cardFields = { ...ds.cardFields, ...(raw.settings?.cardFields || {}) };
   s.settings.goal = { ...ds.goal, ...(raw.settings?.goal || {}) };
   s.settings.closedTest = { ...ds.closedTest, ...(raw.settings?.closedTest || {}) };
+  if (!Array.isArray(s.settings.team)) s.settings.team = ds.team;
+  if (!Number.isFinite(s.settings.dueSoonDays)) s.settings.dueSoonDays = ds.dueSoonDays;
   s.stages = Array.isArray(raw.stages) && raw.stages.length ? raw.stages.map(st => ({ wip: 0, hidden: false, done: false, criteria: [], color: '#8b7bff', ...st })) : base.stages;
   s.meta = { ...base.meta, ...(raw.meta || {}) };
   const stageIds = new Set(s.stages.map(x => x.id));
@@ -98,8 +100,11 @@ function normalizeApp(a, stageIds, firstStage) {
     tags: [], ice: { i: 5, c: 5, e: 5 }, targetDate: '', launchedAt: null, version: '', packageId: '', links: [], notes: '',
     checklists: {}, test: { startedAt: '', testers: 0 }, metrics: { installs: '', rating: '', revenue: '' },
     time: { entries: [], running: null }, paused: false, blocked: '', focus: false, archived: false, archivedReason: '',
-    archivedAt: null, history: [], createdAt: now, updatedAt: now, ...a,
+    archivedAt: null, github: '', assignedTo: '', filePath: '', history: [], createdAt: now, updatedAt: now, ...a,
   };
+  for (const k of ['github', 'assignedTo', 'filePath']) if (typeof out[k] !== 'string') out[k] = out[k] == null ? '' : String(out[k]);
+  out.verification = { ...emptyVerification(), ...(a.verification && typeof a.verification === 'object' ? a.verification : {}) };
+  if (!['', 'pass', 'fail'].includes(out.verification.status)) out.verification.status = '';
   out.name = String(out.name || 'Untitled app');
   if (!stageIds.has(out.stage)) out.stage = firstStage;
   out.stageAt = out.stageAt || out.createdAt;

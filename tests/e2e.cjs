@@ -251,6 +251,176 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     await ctx.setOffline(false);
   });
 
+  // ---- v1.1 additions: GitHub, assigned to, due badges, file paths, card badges, PM verification ----
+  const appState = (name) => page.evaluate((n) => window.slipway.getState().apps.find(a => a.name === n), name);
+  const card = (name) => page.locator('.card', { has: page.locator('.title', { hasText: name }) });
+  const openApp = async (name) => { await card(name).click(); await page.waitForSelector('.page'); await wait(200); };
+  const openPanel = async (key) => {
+    const d = page.locator(`.page details[data-key="${key}"]`);
+    if (!(await d.evaluate(el => el.open))) await d.locator('> summary').click();
+    await d.scrollIntoViewIfNeeded();
+  };
+  const closePage = async () => { await page.goBack(); await page.waitForSelector('.page', { state: 'detached' }); await wait(150); };
+
+  await test('GitHub URL and file paths are plain-text fields that persist (no links)', async () => {
+    await page.click('.nav-item[data-view="board"]');
+    await openApp('Sprout Log');
+    await openPanel('repo');
+    await page.fill('[aria-label="GitHub repository URL"]', 'https://github.com/platypus-apps/sprout-log');
+    await page.fill('[aria-label="File paths"]', '~/AndroidStudioProjects/SproutLog\n~/Design/sprout.fig');
+    await page.locator('[aria-label="File paths"]').blur();
+    await page.waitForFunction(() => window.slipway.getState().apps.find(a => a.name === 'Sprout Log').filePath.includes('sprout.fig'));
+    assert(await page.locator('.page details[data-key="repo"] a').count() === 0, 'no links in the repository panel');
+    await shot('11-repo-files');
+    await closePage();
+    const line = card('Sprout Log').locator('.card-line').first();
+    assert((await line.textContent()).includes('github.com/platypus-apps/sprout-log'), 'repo shown on the card');
+    assert(await card('Sprout Log').locator('a').count() === 0, 'card has no links');
+    await page.reload();
+    await page.waitForSelector('body[data-ready]');
+    const a = await appState('Sprout Log');
+    assert(a.github === 'https://github.com/platypus-apps/sprout-log', 'github persisted: ' + a.github);
+    assert(a.filePath === '~/AndroidStudioProjects/SproutLog\n~/Design/sprout.fig', 'file paths persisted');
+  });
+
+  await test('assigned to: free text + roster chips, shown as badges', async () => {
+    await page.click('.nav-item[data-view="board"]');
+    await openApp('Sprout Log');
+    await openPanel('details');
+    await page.fill('[aria-label="Assigned to"]', 'Claude, Codex');
+    await page.click('.page .chip:has-text("Grok")');
+    await page.waitForFunction(() => window.slipway.getState().apps.find(a => a.name === 'Sprout Log').assignedTo === 'Claude, Codex, Grok');
+    await closePage();
+    const who = await card('Sprout Log').locator('.tag.who').allTextContents();
+    assert(JSON.stringify(who) === JSON.stringify(['Claude', 'Codex', 'Grok']), 'assignee badges: ' + who);
+  });
+
+  await test('due date picker: overdue / due soon / on track colour badges', async () => {
+    const pick = async (fn) => {
+      await card('Sprout Log').focus();
+      await page.keyboard.press('Shift+F10');
+      await page.click('.menu button:has-text("Due date…")');
+      await page.waitForSelector('.sheet.in input[type="date"]');
+      await fn();
+      await page.click('.sheet.in .btn.primary:has-text("Save")');
+      await wait(300);
+      return card('Sprout Log').locator('.tag:has(svg)', { hasText: /due|overdue/ }).first();
+    };
+    let tag = await pick(() => page.fill('.sheet.in input[type="date"]', '2020-01-15'));
+    assert(await tag.evaluate(el => el.classList.contains('bad')), 'overdue is red');
+    assert((await tag.getAttribute('title')) === 'Overdue', 'overdue title');
+    tag = await pick(() => page.click('.sheet.in .chip:has-text("+3 days")'));
+    assert(await tag.evaluate(el => el.classList.contains('warn')), 'due soon is amber');
+    tag = await pick(() => page.click('.sheet.in .chip:has-text("+1 month")'));
+    assert(await tag.evaluate(el => el.classList.contains('good')), 'on track is green');
+    assert((await tag.getAttribute('title')) === 'On track', 'on track title');
+    await openApp('Sprout Log');
+    await openPanel('details');
+    assert(await page.locator('.page .due-line .tag.good:has-text("On track")').count() === 1, 'status badge next to the picker');
+    await shot('12-due-assignee');
+    await closePage();
+  });
+
+  await test('card badges: P1–P3 priority and one badge per platform', async () => {
+    await openApp('Sprout Log');
+    await openPanel('details');
+    await page.click('.page .seg button:has-text("Normal")');
+    await page.click('.page .chip:has-text("iOS")');
+    await page.click('.page .chip:has-text("Web")');
+    await wait(200);
+    await closePage();
+    const c = card('Sprout Log');
+    assert(await c.locator('.tag.p3:has-text("P3")').count() === 1, 'P3 badge');
+    const platforms = await c.locator('.tag.outline').allTextContents();
+    assert(['Android', 'iOS', 'Web'].every(p => platforms.includes(p)), 'platform badges: ' + platforms);
+    assert(await card('Flashdeck').locator('.tag.p1:has-text("P1")').count() === 1, 'P1 badge still shown');
+  });
+
+  await test('PM verification: pass/fail toggle with notes, badge and devlog', async () => {
+    await openApp('Sprout Log');
+    await openPanel('verify');
+    await page.click('.page [data-verify="pass"]');
+    await page.waitForFunction(() => window.slipway.getState().apps.find(a => a.name === 'Sprout Log').verification.status === 'pass');
+    let v = (await appState('Sprout Log')).verification;
+    assert(v.at > 0 && v.stage === 'idea', 'approval time + stage recorded');
+    await page.fill('.page [aria-label="Verification notes"]', 'Build pass approved on Pixel 6a');
+    await page.locator('.page [aria-label="Verification notes"]').blur();
+    await page.waitForFunction(() => window.slipway.getState().apps.find(a => a.name === 'Sprout Log').verification.notes.includes('Pixel 6a'));
+    await page.click('.page [data-verify="pass"]'); // tap again clears
+    await page.waitForFunction(() => window.slipway.getState().apps.find(a => a.name === 'Sprout Log').verification.status === '');
+    await page.click('.page [data-verify="fail"]');
+    await page.waitForFunction(() => window.slipway.getState().apps.find(a => a.name === 'Sprout Log').verification.status === 'fail');
+    v = (await appState('Sprout Log')).verification;
+    assert(v.notes === 'Build pass approved on Pixel 6a', 'notes kept across toggles');
+    await shot('13-verification');
+    await openPanel('log');
+    assert(await page.locator('.page .tl-item.bad:has-text("PM verification: Fail")').count() === 1, 'devlog entry');
+    await closePage();
+    assert(await card('Sprout Log').locator('.tag.bad:has-text("PM fail")').count() === 1, 'fail badge on card');
+    assert(await card('Hydra').locator('.tag.good:has-text("PM pass")').count() === 1, 'sample pass badge on card');
+  });
+
+  await test('filters, search and bulk assign use the new fields', async () => {
+    await page.click('#filterBtn');
+    await page.click('.sheet.in .chip:has-text("Grok")');
+    await page.click('.sheet.in .btn.primary');
+    await wait(200);
+    const names = await page.locator('.card .title').allTextContents();
+    assert(names.length && names.every(n => ['Sprout Log', 'Shift Clock', 'Dice Night'].includes(n)), 'Grok filter: ' + names);
+    await page.click('#filterbar .chip:has-text("Clear")');
+    await page.click('#searchBtn');
+    await page.fill('#searchInput', 'sprout.fig');
+    await wait(300);
+    assert(JSON.stringify(await page.locator('.card .title').allTextContents()) === '["Sprout Log"]', 'search finds file paths');
+    await page.click('#searchBtn'); // close
+    await wait(200);
+    assert(await page.locator('.card').count() > 10, 'search cleared');
+    await page.click('.nav-item[data-view="list"]');
+    await page.waitForSelector('.lrow');
+    await page.click('.list-tools .chip:has-text("Select")');
+    await page.locator('.lrow', { hasText: 'Tab Splitter' }).click();
+    await page.locator('.lrow', { hasText: 'Lo-fi Timer' }).click();
+    await page.click('.bulkbar [aria-label="Assign to"]');
+    await page.click('.sheet.in .chip:has-text("Lovable")');
+    await page.click('.sheet.in .btn.primary');
+    await wait(300);
+    assert((await appState('Tab Splitter')).assignedTo === 'Lovable' && (await appState('Lo-fi Timer')).assignedTo === 'Lovable', 'bulk assigned');
+    await page.selectOption('.list-tools select[aria-label="Group"]', 'assignee');
+    const heads = await page.locator('.list-group-h').allTextContents();
+    assert(heads.some(t => t.startsWith('Lovable')) && heads.some(t => t.startsWith('Unassigned')), 'grouped by assignee: ' + heads);
+    await page.selectOption('.list-tools select[aria-label="Group"]', 'stage');
+  });
+
+  await test('CSV keeps its columns and appends the new ones', async () => {
+    await page.click('.nav-item[data-view="settings"]');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('text=Export spreadsheet (CSV)')]);
+    const file = path.join(require('os').tmpdir(), 'slipway-test.csv');
+    await dl.saveAs(file);
+    const head = fs.readFileSync(file, 'utf8').replace(/^﻿/, '').split('\n')[0].split(',');
+    assert(head[0] === 'Name' && head[21] === 'Revenue/mo', 'original 22 columns unchanged');
+    assert(JSON.stringify(head.slice(22)) === JSON.stringify(['Due status', 'Assigned to', 'GitHub', 'File paths', 'PM verification', 'Verified at', 'Verification notes']), 'new columns: ' + head.slice(22));
+  });
+
+  await test('a backup from before these fields still restores', async () => {
+    const old = JSON.parse(fs.readFileSync(backup, 'utf8'));
+    for (const a of old.apps) { delete a.github; delete a.assignedTo; delete a.filePath; delete a.verification; }
+    delete old.settings.team; delete old.settings.dueSoonDays;
+    for (const k of ['assignee', 'verification', 'github', 'files']) delete old.settings.cardFields[k];
+    const file = path.join(require('os').tmpdir(), 'slipway-test-v100.json');
+    fs.writeFileSync(file, JSON.stringify(old));
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('text=Restore from backup')]);
+    await chooser.setFiles(file);
+    await page.waitForSelector('.sheet.in');
+    await page.click('.sheet.in .btn.primary'); // Replace all
+    await wait(500);
+    const state = await page.evaluate(() => window.slipway.getState());
+    assert(state.apps.length === 17, '17 apps');
+    assert(state.apps.every(a => a.github === '' && a.assignedTo === '' && a.filePath === '' && a.verification.status === ''), 'defaults filled');
+    assert(state.settings.team.length === 4 && state.settings.dueSoonDays === 7, 'settings defaults filled');
+    await page.click('.nav-item[data-view="board"]');
+    assert(await page.locator('.card').count() > 10, 'board renders');
+  });
+
   // ---- Contract with the Android wrapper (window.SlipwayNative bridge) ----
   const nctx = await browser.newContext({ ...devices['Pixel 7'], acceptDownloads: true });
   await nctx.addInitScript(() => {

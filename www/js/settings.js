@@ -3,11 +3,11 @@ import { getState, update, storageInfo, askPersistence, listSnapshots, restoreSn
 import {
   h, icon, openSheet, switchEl, stepper, segmented, confirmDialog, toast, menuSheet, promptDialog, debounce, clear,
 } from './ui.js';
-import { SWATCHES, SORTS, uid, ensureChecklist, emptyState, fmtDateTime, ago, defaultStages } from './model.js';
+import { SWATCHES, SORTS, uid, ensureChecklist, emptyState, fmtDateTime, ago, defaultStages, assignees, joinAssignees } from './model.js';
 import { exportBackup, importBackup, exportCsv, shareText, boardToMarkdown } from './io.js';
 import { sampleState } from './seed.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; });
 
@@ -57,6 +57,7 @@ export function renderSettings(view, rerender) {
       toggle('wip', 'WIP limit warnings', 'Warn when a column is full', 'warnOnWip'),
       toggle('copy', 'Auto-apply stage templates', 'Give apps the stage checklist when they enter it', 'autoTemplates'),
       item({ ic: 'clock', t: 'Stale after', sub: 'Flag apps with no updates', right: stepper(s.staleDays, { min: 0, max: 120, onchange: (v) => set(x => { x.staleDays = v; }), format: (v) => (v ? v + 'd' : 'off') }) }),
+      item({ ic: 'calendar', t: 'Due soon window', sub: 'Due badge turns amber this many days ahead', right: stepper(s.dueSoonDays, { min: 0, max: 60, onchange: (v) => set(x => { x.dueSoonDays = v; }), format: (v) => v + 'd' }) }),
       item({ ic: 'star', t: 'Focus limit', sub: 'Max apps pinned at once', right: stepper(s.focusLimit, { min: 0, max: 10, onchange: (v) => set(x => { x.focusLimit = v; }), format: (v) => (v || '∞') }) }),
       item({ ic: 'users', t: 'Closed-test testers', sub: 'Required opted-in testers', right: stepper(s.closedTest.testers, { min: 0, max: 200, onchange: (v) => set(x => { x.closedTest.testers = v; }) }) }),
       item({ ic: 'calendar', t: 'Closed-test days', sub: 'Required continuous days', right: stepper(s.closedTest.days, { min: 0, max: 90, onchange: (v) => set(x => { x.closedTest.days = v; }) }) })),
@@ -66,7 +67,8 @@ export function renderSettings(view, rerender) {
       listItem('phone', 'Platforms', 'platforms', 'platforms', rerender),
       listItem('tag', 'Categories', 'categories', 'category', rerender),
       listItem('dollar', 'Monetization models', 'monetization', 'monetization', rerender),
-      listItem('bolt', 'Effort sizes', 'efforts', 'effort', rerender)),
+      listItem('bolt', 'Effort sizes', 'efforts', 'effort', rerender),
+      listItem('bot', 'AI team', 'team', 'assignedTo', rerender)),
 
     h('div', { class: 'group-title' }, 'Appearance'),
     h('div', { class: 'group' },
@@ -115,7 +117,7 @@ function storageRow() {
 }
 
 // ---------------- Card fields ----------------
-const FIELD_LABELS = { tagline: 'Pitch', priority: 'Priority (P1/P2/Low)', platforms: 'Platforms', due: 'Target date', progress: 'Checklist progress', next: 'Next criterion', age: 'Days in stage', score: 'ICE score (first column)', tags: 'Tags', version: 'Version' };
+const FIELD_LABELS = { tagline: 'Pitch', priority: 'Priority (P1/P2/P3/Low)', platforms: 'Platforms', due: 'Due date (overdue / due soon / on track)', progress: 'Checklist progress', next: 'Next criterion', age: 'Days in stage', score: 'ICE score (first column)', tags: 'Tags', version: 'Version', assignee: 'Assigned to', verification: 'PM verification (pass / fail)', github: 'GitHub repository (plain text)', files: 'File paths (plain text)' };
 function cardFieldsSheet() {
   const s = getState().settings;
   openSheet({
@@ -151,7 +153,8 @@ function listEditor(title, key, appField, rerender) {
           update(st => {
             st.settings[key] = st.settings[key].map(x => (x === val ? nv : x));
             for (const a of st.apps) {
-              if (Array.isArray(a[appField])) a[appField] = a[appField].map(x => (x === val ? nv : x));
+              if (appField === 'assignedTo') a.assignedTo = joinAssignees(assignees(a).map(x => (x.toLowerCase() === val.toLowerCase() ? nv : x)));
+              else if (Array.isArray(a[appField])) a[appField] = a[appField].map(x => (x === val ? nv : x));
               else if (a[appField] === val) a[appField] = nv;
             }
           });

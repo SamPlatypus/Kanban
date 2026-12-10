@@ -17,7 +17,7 @@ export function attentionItems(state) {
     const t = testInfo(state, a);
     if (a.blocked) out.push({ a, sev: 3, why: `Blocked: ${a.blocked}`, ic: 'block' });
     if (due?.overdue) out.push({ a, sev: 3, why: `Target date passed (${fmtDate(a.targetDate)})`, ic: 'calendar' });
-    else if (due?.soon) out.push({ a, sev: 2, why: `Target ${due.label.replace('due ', '')} · ${progress(a).done}/${progress(a).total} done`, ic: 'calendar' });
+    else if (due?.soon) out.push({ a, sev: 2, why: `Due ${due.label.replace('due ', '')} · ${progress(a).done}/${progress(a).total} done`, ic: 'calendar' });
     if (t?.ready && stageById(state, a.stage).id === 'test') out.push({ a, sev: 2, why: 'Closed test requirements met — promote to production', ic: 'rocket' });
     else if (t && t.daysOk && !t.testersOk) out.push({ a, sev: 2, why: `Test days done but only ${t.testers}/${t.reqTesters} testers`, ic: 'users' });
     if (isStale(state, a)) out.push({ a, sev: 1, why: `No updates ${ago(a.updatedAt)}`, ic: 'clock' });
@@ -56,7 +56,7 @@ export function renderFocus(view) {
     kpi(inProgress.length, 'In progress'),
     kpi(`${launched.length}${s.goal.count ? '/' + s.goal.count : ''}`, 'Launched'),
     kpi(blocked.length, 'Blocked', blocked.length ? 'var(--danger)' : null),
-    kpi(dueSoon.length, 'Due ≤ 7d', dueSoon.some(a => dueInfo(state, a).overdue) ? 'var(--warn)' : null)));
+    kpi(dueSoon.length, `Due ≤ ${state.settings.dueSoonDays ?? 7}d`, dueSoon.some(a => dueInfo(state, a).overdue) ? 'var(--warn)' : null)));
 
   if (running) {
     content.push(h('div', { class: 'timer-box running', style: 'background:var(--ok-soft)' },

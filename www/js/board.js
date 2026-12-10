@@ -3,6 +3,7 @@ import { getState } from './store.js';
 import { h, icon, haptic, swallowNextClick } from './ui.js';
 import {
   SORTS, stageIndex, progress, nextTask, iceScore, daysInStage, isStale, dueInfo, testInfo, wipCount, PRIORITIES,
+  assignees, VERIFY, filePaths,
 } from './model.js';
 import { matches } from './filters.js';
 import { moveApp, cardMenu, openDetail, quickAdd } from './actions.js';
@@ -117,13 +118,21 @@ export function cardEl(state, app, stage, stageIdx = stageIndex(state, app.stage
   const test = !stage.done ? testInfo(state, app) : null;
   const stale = isStale(state, app);
   const meta = [];
-  if (f.priority && app.priority <= 2) meta.push(h('span', { class: 'tag p' + app.priority }, PRIORITIES[app.priority - 1].label));
+  if (f.priority && app.priority <= 3) meta.push(h('span', { class: 'tag p' + app.priority, title: PRIORITIES[app.priority - 1].name }, PRIORITIES[app.priority - 1].label));
   if (f.priority && app.priority === 4) meta.push(h('span', { class: 'tag p4' }, 'Low'));
+  const ver = app.verification?.status && VERIFY[app.verification.status];
+  if (f.verification && ver) meta.push(h('span', { class: 'tag ' + ver.cls, title: 'Project manager verification' }, icon('shield', 'xs'), ver.badge));
   if (f.score && stageIdx === 0) meta.push(h('span', { class: 'tag acc', title: 'ICE score' }, `ICE ${iceScore(app).toFixed(1)}`));
-  if (f.due && due) meta.push(h('span', { class: 'tag ' + (due.overdue ? 'bad' : due.soon ? 'warn' : '') }, icon('calendar', 'xs'), due.label));
+  if (f.due && due) meta.push(h('span', { class: 'tag ' + due.cls, title: due.statusLabel, 'aria-label': `${due.statusLabel}: ${due.label}` }, icon('calendar', 'xs'), due.label));
   if (test) meta.push(h('span', { class: 'tag ' + (test.ready ? 'good' : 'info'), title: 'Closed test' }, icon('users', 'xs'), test.ready ? 'Test ready' : `D${Math.min(test.elapsed, test.days)}/${test.days} · ${test.testers}/${test.reqTesters}`));
   if (f.progress && prog.total) meta.push(h('span', { class: 'tag ' + (prog.done === prog.total ? 'good' : '') }, icon('check', 'xs'), `${prog.done}/${prog.total}`));
-  if (f.platforms && app.platforms.length) meta.push(h('span', { class: 'tag outline' }, app.platforms.slice(0, 2).join(' · ') + (app.platforms.length > 2 ? ` +${app.platforms.length - 2}` : '')));
+  if (f.platforms && app.platforms.length) {
+    for (const p of app.platforms.slice(0, 3)) meta.push(h('span', { class: 'tag outline', title: 'Platform' }, p));
+    if (app.platforms.length > 3) meta.push(h('span', { class: 'tag outline' }, `+${app.platforms.length - 3}`));
+  }
+  const who = f.assignee ? assignees(app) : [];
+  for (const n of who.slice(0, 3)) meta.push(h('span', { class: 'tag who', title: 'Assigned to' }, icon('bot', 'xs'), n));
+  if (who.length > 3) meta.push(h('span', { class: 'tag who', title: who.slice(3).join(', ') }, `+${who.length - 3}`));
   if (f.version && app.version) meta.push(h('span', { class: 'tag' }, 'v' + app.version));
   if (f.age && !stage.done) meta.push(h('span', { class: 'tag ' + (stale ? 'warn' : ''), title: stale ? 'No updates recently' : 'Time in stage' }, icon('clock', 'xs'), `${daysInStage(app)}d`));
   if (f.tags) for (const t of app.tags.slice(0, 3)) meta.push(h('span', { class: 'tag' }, '#' + t));
@@ -145,6 +154,8 @@ export function cardEl(state, app, stage, stageIdx = stageIndex(state, app.stage
       app.paused ? h('span', { title: 'Paused' }, icon('pause', 'sm')) : null)),
   meta.length ? h('div', { class: 'meta' }, meta) : null,
   app.blocked ? h('div', { class: 'blocked-reason' }, icon('block', 'xs'), app.blocked) : null,
+  f.github && app.github ? h('div', { class: 'card-line', title: app.github }, icon('branch', 'xs'), h('span', null, app.github.replace(/^https?:\/\/(www\.)?/i, ''))) : null,
+  f.files && filePaths(app).length ? h('div', { class: 'card-line', title: filePaths(app).join('\n') }, icon('folder', 'xs'), h('span', null, filePaths(app)[0] + (filePaths(app).length > 1 ? `  +${filePaths(app).length - 1}` : ''))) : null,
   nt ? h('div', { class: 'next' }, icon('arrowRight', 'xs'), h('span', null, nt.text)) : null,
   f.progress && prog.total && !stage.done ? h('div', { class: 'bar' }, h('i', { style: { width: Math.round(prog.pct * 100) + '%' } })) : null,
   );
