@@ -1,7 +1,8 @@
 // Slipway service worker: precache the app shell, serve it cache-first so the
-// app works fully offline. One worker serves both views: the board (this
-// folder) and the network map (network/). Bump VERSION on every release.
-const VERSION = 'slipway-v1.2.0-3';
+// app works fully offline. One worker serves every view: the board (this
+// folder), the network map (network/) and Schedule (schedule/). Bump VERSION
+// on every release.
+const VERSION = 'slipway-v1.3.0-1';
 const SHELL = [
   './',
   'index.html',
@@ -52,6 +53,15 @@ const SHELL = [
   'network/icons/icon-512.png',
   'network/icons/icon-maskable-512.png',
   'network/icons/apple-touch-icon.png',
+  'js/schedata.js',
+  'js/schedule.js',
+  // Schedule (Team Scheduler, compiled to WebAssembly): written by npm run build:schedule
+  'schedule/index.html',
+  'schedule/0c7a3ff214d646587a58.wasm',
+  'schedule/5746f2cc5be507862d4d.wasm',
+  'schedule/schedule.js',
+  'schedule/schedule.js.LICENSE.txt',
+  // end of Schedule
 ];
 
 self.addEventListener('install', (e) => {
@@ -75,10 +85,12 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
-    // The network map's page for network/ (also its frame inside the board);
-    // the app shell for every other navigation (incl. ?action=new, ?share=1 …)
-    const map = url.pathname.startsWith(new URL('network/', self.registration.scope).pathname);
-    e.respondWith(caches.match(map ? 'network/index.html' : 'index.html').then((r) => r || fetch(req)));
+    // The network map's page for network/ and Schedule's for schedule/ (also
+    // their frames inside the board); the app shell for every other navigation
+    // (incl. ?action=new, ?share=1 …)
+    const under = (dir) => url.pathname.startsWith(new URL(dir, self.registration.scope).pathname);
+    const page = under('network/') ? 'network/index.html' : under('schedule/') ? 'schedule/index.html' : 'index.html';
+    e.respondWith(caches.match(page).then((r) => r || fetch(req)));
     return;
   }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {

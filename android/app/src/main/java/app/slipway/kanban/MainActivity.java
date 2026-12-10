@@ -248,7 +248,9 @@ public class MainActivity extends Activity {
             headers.put("Cache-Control", "no-store");
             try {
                 InputStream in = getAssets().open(path.substring(1));
-                return new WebResourceResponse(mime(path), "utf-8", 200, "OK", headers, in);
+                String type = mime(path);
+                boolean text = type.startsWith("text/") || type.endsWith("json") || type.endsWith("+xml");
+                return new WebResourceResponse(type, text ? "utf-8" : null, 200, "OK", headers, in);
             } catch (IOException e) {
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", headers, new ByteArrayInputStream(new byte[0]));
             }
@@ -285,6 +287,7 @@ public class MainActivity extends Activity {
         if (p.endsWith(".json")) return "application/json";
         if (p.endsWith(".webmanifest")) return "application/manifest+json";
         if (p.endsWith(".woff2")) return "font/woff2";
+        if (p.endsWith(".wasm")) return "application/wasm"; // Schedule (www/schedule)
         return "application/octet-stream";
     }
 

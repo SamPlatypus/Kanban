@@ -4,3 +4,8 @@ tests/screenshots/
 *.log
 test-results/
 playwright-report/
+# Schedule's Gradle build (its output is committed in www/schedule/)
+schedule/.gradle/
+schedule/.kotlin/
+schedule/build/
+schedule/*/build/

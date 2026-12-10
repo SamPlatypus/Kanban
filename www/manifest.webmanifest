@@ -20,7 +20,8 @@
     { "name": "New app idea", "short_name": "New idea", "url": "./?action=new", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Focus", "short_name": "Focus", "url": "./?view=focus", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "All apps", "short_name": "Apps", "url": "./?view=list", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Network map", "short_name": "Network", "url": "./?view=network", "icons": [{ "src": "network/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Network map", "short_name": "Network", "url": "./?view=network", "icons": [{ "src": "network/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Schedule", "short_name": "Schedule", "url": "./?view=schedule", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ],
   "share_target": {
     "action": "./?share=1",

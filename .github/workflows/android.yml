@@ -17,6 +17,30 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm test
 
+  # Schedule (www/schedule) is Team Scheduler built from schedule/ with Gradle: run its engine
+  # tests on the JVM and on WebAssembly, and check that it still builds from source.
+  schedule:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Engine tests (JVM and WebAssembly)
+        working-directory: schedule
+        run: ./gradlew :engine:test :web-engine:wasmJsNodeTest --no-daemon
+      - name: Build Schedule
+        working-directory: schedule
+        run: ./gradlew :app:wasmJsBrowserDistribution --no-daemon
+      - name: Is www/schedule/ the build of schedule/?
+        run: |
+          node scripts/build-schedule.mjs --copy
+          if ! git diff --quiet -- www/schedule www/sw.js || [ -n "$(git status --porcelain -- www/schedule)" ]; then
+            echo "::warning::www/schedule/ differs from a build of schedule/. Run npm run build:schedule and commit www/schedule/ and www/sw.js."
+            git status --short -- www/schedule www/sw.js
+          fi
+
   apk:
     runs-on: ubuntu-latest
     steps:

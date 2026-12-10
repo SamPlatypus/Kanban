@@ -86,6 +86,8 @@ export function mergeStates(current, incoming) {
   }
   const stageIds = new Set(out.stages.map(s => s.id));
   for (const st of incoming.stages) if (!stageIds.has(st.id)) out.stages.push(st);
+  // Schedule's own data (schedata.js) comes along when this board has none yet.
+  if (!out.schedule && incoming.schedule) out.schedule = incoming.schedule;
   return mergeCatalogs(out, incoming);
 }
 

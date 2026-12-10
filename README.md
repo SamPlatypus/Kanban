@@ -5,6 +5,7 @@
 <p>
   <img src="docs/board.png" width="16%" alt="Board: Build column with priority, PM verification, due date, platform and assignee badges, and the Board / Network toggle in the top bar">
   <img src="docs/network.png" width="16%" alt="Network view: the same apps as a map, coloured and shaped by domain and linked by the data and tech they share">
+  <img src="docs/schedule.png" width="16%" alt="Schedule view: the week grid with apps placed as tasks for you and the AI team, and the backlog of unscheduled apps">
   <img src="docs/detail.png" width="16%" alt="App page: stage rail, focus/timer/pause/block, exit-criteria checklist">
   <img src="docs/focus.png" width="16%" alt="Focus: KPIs, pinned apps with their next criteria">
   <img src="docs/insights.png" width="16%" alt="Insights: launch goal and pace, pipeline, launches per month">
@@ -13,7 +14,7 @@
 
 Most kanban tools assume a team with one project. A solo studio has the opposite problem: many small apps, one person, and a long road between "nice idea" and "live on the Play Store". Slipway treats each **app** as a card. It moves through **Idea → Build → Test → Market-Ready → Launched**, and each stage has a real checklist for getting out of it.
 
-A **Board / Network** toggle in the top bar switches the board for a **network map** of the same apps, linked by the data and tech they share. Both views read and write one dataset (see [Network view](#network-view)).
+A **Board / Network / Schedule** toggle in the top bar switches the board for a **network map** of the same apps, linked by the data and tech they share, or for a **week schedule** that plans them across you and your AI team. All three views read and write one dataset (see [Network view](#network-view) and [Schedule view](#schedule-view)).
 
 ---
 
@@ -23,6 +24,7 @@ A **Board / Network** toggle in the top bar switches the board for a **network m
 - [How it works](#how-it-works)
 - [Features](#features)
 - [Network view](#network-view)
+- [Schedule view](#schedule-view)
 - [Make it yours](#make-it-yours)
 - [Your data](#your-data)
 - [Gestures and shortcuts](#gestures-and-shortcuts)
@@ -163,6 +165,32 @@ The **Board / Network** toggle in the top bar switches between the kanban and a 
 
 ---
 
+## Schedule view
+
+**Schedule** in the top-bar toggle plans the week: each app is a task you place on a time grid for yourself or one of your AI agents, with conflict checks, workload, recurring work, smart reshuffle and auto-dispatch. It is Team Scheduler, a Kotlin and Jetpack Compose app, moved into Slipway with its screens, logic and styling unchanged: its Compose sources are compiled to WebAssembly (Compose Multiplatform) and live in `www/schedule/`, built from [`schedule/`](schedule/README.md). Only its data layer was rewired: it has no sample data and no file of its own any more, and reads and writes Slipway's store.
+
+**One dataset.** Every app that is not archived is a task, and the AI team (*Settings → AI team*) are its agents:
+
+| Schedule shows | Taken from the board | Changed in Schedule |
+|---|---|---|
+| Task title, notes | the app's name and notes | written to the app |
+| Priority P0 Critical … P3 Low | P1 Urgent … P4 Low | written to the app |
+| Due | the app's due date, at 17:00 (a time set in Schedule is kept while the date stays the same) | the date is written to the app |
+| Assignee | the first name in *Assigned to* | becomes the first name in *Assigned to*, in place of the old assignee |
+| Status | Done in a launched stage, Blocked while the app is blocked (with its reason), otherwise To do | kept in Schedule until the app changes stage or is blocked or unblocked |
+| Members | you, every name on the AI team and every name in *Assigned to* (agents working 06:00–23:00 every day, two tasks at a time) | a new agent joins the AI team; renaming or removing a member renames or removes it on the team and on every app |
+
+- **What only Schedule knows** is kept in the board's data too, as one optional field (`schedule`): people's working hours, skills and roles, when and for how long each app is scheduled, its status there, tasks made in Schedule, recurring work, palettes, the grid and the lens. Backups, snapshots and restores include it.
+- **Both ways, live.** A change on the board (or in another tab) shows in Schedule at once, and a change in Schedule shows on the board. Schedule writes only the fields you changed in it, so an edit made on the board while Schedule was open is never undone. Schedule's own *Undo* goes back to the last change made on the board.
+- **Deleting an app's task** in Schedule leaves the app on the board; it stays off Schedule until it moves to another stage.
+- **Schedule's Settings:** *Export* and *Import* save and restore a Team Scheduler backup (an import replaces what only Schedule keeps; the board's apps stay as they are). *Load sample studio* starts Schedule over from the board, and *Start empty* also takes the apps off the grid until they change stage. Neither changes the board.
+- **Back** closes Schedule's open sheet, dialog or tab first, then returns to the board, like the board's own sheets. <kbd>Esc</kbd> does the same.
+- Schedule keeps its own look (palettes, light and dark) and needs WebAssembly garbage collection: Chrome or Android System WebView 119 or later, Firefox 120+, Safari 18.2+. It adds about 15 MB to the app, cached for offline use with the rest.
+
+`?view=schedule` opens Schedule directly, and the installed web app has a *Schedule* shortcut. Opened on its own, `/schedule/` moves into Slipway.
+
+---
+
 ## Make it yours
 
 Everything under **Settings**:
@@ -184,7 +212,7 @@ Everything under **Settings**:
 - **Backups:** *Settings → Back up now* saves a complete `slipway-backup-YYYY-MM-DD.json`. Restoring offers **Merge** (keeps the newer copy of each app) or **Replace**. A reminder appears on the Focus tab when your last backup is older than the number of days you set (default 7).
 - **CSV export** for spreadsheets, and a **Markdown** summary of the whole board for notes or a devlog. The CSV keeps its original columns in the same order; due status, assignees, GitHub, file paths and PM verification are added at the end, then domain and shared data and tech.
 - **Older backups still restore:** apps saved before a field existed get empty defaults for it.
-- **One schema for both views.** The board's data format is the master. The map's extra fields were added to it as optional fields: the `domains` and `deps` catalogs at the top level, and `domain`, `deps`, `next` and `progress` on each app. A backup without them restores as before, and an app without them is still on the map, unlinked and under *No domain*.
+- **One schema for every view.** The board's data format is the master. The map's extra fields were added to it as optional fields: the `domains` and `deps` catalogs at the top level, and `domain`, `deps`, `next` and `progress` on each app. A backup without them restores as before, and an app without them is still on the map, unlinked and under *No domain*. Schedule adds one optional top-level field, `schedule` (see [Schedule view](#schedule-view)); a board without it shows every app in Schedule, unscheduled. A *Merge* restore takes the backup's `schedule` when this board has none.
 - **Reference data:** [`docs/combined-sample-data.json`](docs/combined-sample-data.json) is the whole sample studio in the backup format: Slipway's 16 sample apps and the map's 31, 47 in all, 21 domains (14 of them have no apps yet) and 46 shared datasets, APIs, libraries and frameworks. To hold the extra apps, the sample's Build and Test WIP limits are 10; a new studio still starts at 3. `npm run sample` writes it again. It is pinned to a fixed date, so the file changes only when the sample does, and a unit test fails if it is out of date.
 
 Back up before you uninstall the app or clear its data; both delete everything. The APK allows Android's Auto Backup, which may restore app data on a new phone. Treat the JSON backup as the copy you rely on.
@@ -203,7 +231,7 @@ Back up before you uninstall the app or clear its data; both delete everything. 
 | <kbd>/</kbd> | Search (on the map, the map's search) |
 | <kbd>1</kbd>–<kbd>5</kbd> | Board, Apps, Focus, Insights, Settings (on the map too) |
 | <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> on a card | Move it to the previous or next stage |
-| <kbd>Esc</kbd> | Close the top sheet or page |
+| <kbd>Esc</kbd> | Close the top sheet or page (in Schedule, its top sheet or dialog) |
 
 The map keeps its own keys as well (fit, zoom, pan, reheat, freeze, the apps table); they are listed in [docs/network/README.md](docs/network/README.md#using-it).
 
@@ -211,7 +239,7 @@ The map keeps its own keys as well (fit, zoom, pan, reheat, freeze, the apps tab
 
 ## Development
 
-No framework and no build step: plain ES modules, a stylesheet per view, and one service worker. Node is only used for the dev server, the tests and writing the sample file.
+No framework and no build step for the board and the map: plain ES modules, a stylesheet per view, and one service worker. Node is only used for the dev server, the tests and writing the sample file. Schedule is the exception: it is built from Kotlin in `schedule/` with Gradle (JDK 17+), and the build is committed in `www/schedule/`, so `www/` stays the whole app. See [schedule/README.md](schedule/README.md).
 
 ```bash
 npm install                # Playwright, for the tests
@@ -223,9 +251,11 @@ SHOTS=1 npm run test:e2e   # ...and save screenshots to tests/screenshots/
 npm run test:network       # the map's own end-to-end checks: phone, desktop, offline reload, 1,500-app frame rate
 npm run shots:network      # ...and rewrite the map's screenshots in docs/network/
 npm run sample             # rewrite docs/combined-sample-data.json
+npm run build:schedule     # build Schedule (schedule/, Gradle) into www/schedule/ and list it in sw.js
+npm run test:schedule      # Team Scheduler's engine tests, on the JVM and on WebAssembly
 ```
 
-The e2e suite (`tests/e2e.cjs`) runs 33 tests against the real app in headless Chromium, using CDP touch events for the drag tests. It covers:
+The e2e suite (`tests/e2e.cjs`) runs 37 tests against the real app in headless Chromium, using CDP touch events for the drag tests. It covers:
 - onboarding, quick add, persistence across reloads
 - the criteria gate and undo
 - touch drag between columns, the long-press menu, and the back button
@@ -233,6 +263,7 @@ The e2e suite (`tests/e2e.cjs`) runs 33 tests against the real app in headless C
 - backup and restore, offline loading through the service worker
 - GitHub/file-path fields staying plain text, assignee badges and roster chips, overdue/soon/on-track due badges, P1–P3 and per-platform badges, PM pass/fail with notes, the new filters, bulk assign, CSV columns, and restoring a backup made before these fields existed
 - the Board / Network toggle over one dataset: a stage changed on the map moving the card through the gate, manual progress, *Details* and *Show on network map*, edits on the app page redrawing the map, board shortcuts from the map, `?view=network`, and the map after restoring a backup with no network fields
+- the Schedule view: every app a task and the AI team its agents, a task saved in Schedule changing its app, Back closing Schedule's sheet first, a board change reaching Schedule, `?view=schedule` and `/schedule/` on its own, and Schedule offline
 - the native bridge contract with a fake `SlipwayNative` (the same calls the APK makes)
 - no console errors
 
@@ -262,12 +293,13 @@ The wrapper (`MainActivity.java`, with no dependencies) does the following:
 
 ### CI
 
-`.github/workflows/android.yml` runs all the tests (`npm test`: unit, board e2e and map e2e) and builds the APK on every push, and uploads the APK as an artifact. `.github/workflows/pages.yml` deploys `www/` to GitHub Pages from the default branch, board and map together. Pushes to other branches start it too, but skip the deploy.
+`.github/workflows/android.yml` runs all the tests (`npm test`: unit, board e2e and map e2e) and builds the APK on every push, and uploads the APK as an artifact. Its `schedule` job runs Team Scheduler's engine tests on the JVM and on WebAssembly and builds Schedule from source. `.github/workflows/pages.yml` deploys `www/` to GitHub Pages from the default branch, board and map together. Pushes to other branches start it too, but skip the deploy.
 
 ### Releasing a new version
 
 1. Bump `APP_VERSION` in `www/js/settings.js` and `VERSION` in `www/sw.js`. Changing the service-worker version is what makes installed PWAs show "A new version is ready". The one service worker caches the board and the map, so this one `VERSION` covers both. A new file must also be added to `SHELL` in `sw.js`; a unit test checks that list against `www/`.
 2. Bump `versionCode` and `versionName` in `android/app/build.gradle`.
+3. If anything under `schedule/` changed, run `npm run build:schedule` and commit `www/schedule/` and `sw.js` with it.
 
 ---
 
@@ -293,15 +325,20 @@ www/                    the app (also the APK's assets)
   js/seed.js            the sample studio (board apps + the map's sample apps)
   js/network.js         Network view: frames the map, connects it to the store
   js/netdata.js         shared data: board ⇄ map conversion, optional network fields
+  js/schedule.js        Schedule view: frames Team Scheduler, its storage and back button
+  js/schedata.js        shared data: board ⇄ Team Scheduler board, the optional schedule field
   network/              the network map (index.html, src/, styles/, icons/; see docs/network/)
-  sw.js                 offline cache for both views
+  schedule/             Schedule: Team Scheduler compiled to WebAssembly (written by npm run build:schedule)
+  sw.js                 offline cache for every view
   manifest.webmanifest  install metadata, shortcuts, share target
 android/                native wrapper (Gradle project)
+schedule/               Team Scheduler's Kotlin sources and the Gradle build for www/schedule/ (see schedule/README.md)
 docs/combined-sample-data.json   the full sample studio, for reference
 tests/e2e.cjs           end-to-end tests
-tests/*.test.mjs        unit tests: shared data and sample file, offline cache
+tests/*.test.mjs        unit tests: shared data (map and schedule) and sample file, offline cache
 tests/network/          the map's unit and end-to-end tests
 scripts/serve.cjs       dev server
 scripts/export-sample.mjs   writes docs/combined-sample-data.json
 scripts/network-icons.mjs   renders the map's icons
+scripts/build-schedule.mjs  builds Schedule into www/schedule/
 ```

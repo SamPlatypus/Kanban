@@ -16,8 +16,9 @@ import { filter, isFiltering, matches, openFilterSheet, renderFilterBar, filterC
 import { sampleState } from './seed.js';
 import { importBackup } from './io.js';
 import { initNetwork, renderNetwork, hideNetwork, focusMapSearch } from './network.js';
+import { initSchedule, renderSchedule, hideSchedule, leaveSchedule } from './schedule.js';
 
-// nav: false keeps a view out of the bottom nav and the 1–5 keys (Network opens from the top-bar toggle).
+// nav: false keeps a view out of the bottom nav and the 1–5 keys (Network and Schedule open from the top-bar toggle).
 const VIEWS = {
   board: { title: 'Board', icon: 'board', render: (v) => renderBoard(v), search: true, fab: true },
   list: { title: 'Apps', icon: 'list', render: (v) => renderList(v, renderNow), search: true, fab: true },
@@ -25,10 +26,13 @@ const VIEWS = {
   insights: { title: 'Insights', icon: 'insights', render: (v) => renderStats(v), search: false, fab: false },
   settings: { title: 'Settings', icon: 'settings', render: (v) => renderSettings(v, renderNow), search: false, fab: false },
   network: { title: 'Network', icon: 'network', render: (v) => renderNetwork(v), search: false, fab: false, nav: false },
+  schedule: { title: 'Schedule', icon: 'calendar', render: (v) => renderSchedule(v), search: false, fab: false, nav: false },
 };
 const navKeys = () => Object.keys(VIEWS).filter(k => VIEWS[k].nav !== false);
-/** The two views of the pipeline, switched from the top bar. */
-const TOGGLE = [['board', 'Board'], ['network', 'Network']];
+/** The views of the pipeline, switched from the top bar. */
+const TOGGLE = [['board', 'Board'], ['network', 'Network'], ['schedule', 'Schedule']];
+/** Views that show the board's apps another way: the bottom nav keeps Board lit for them. */
+const BOARD_VIEWS = new Set(['network', 'schedule']);
 
 let current = 'board';
 let searchClose = null;
@@ -72,6 +76,7 @@ export function navigate(to, { fromPop = false } = {}) {
   }
   if (!VIEWS[to].search && searchClose) searchClose();
   if (current === 'list') exitSelection();
+  if (current === 'schedule') leaveSchedule();
   current = to;
   if (!fromPop) {
     afterHistory(() => {
@@ -109,9 +114,11 @@ function renderNow() {
   const v = VIEWS[current];
   el.app.classList.toggle('no-fab', !v.fab);
   el.app.classList.toggle('network-mode', current === 'network');
+  el.app.classList.toggle('schedule-mode', current === 'schedule');
   el.toggle.hidden = false;
   for (const b of el.toggle.children) b.setAttribute('aria-pressed', String(b.dataset.view === current));
   if (current !== 'network') hideNetwork();
+  if (current !== 'schedule') hideSchedule();
   el.title.textContent = v.title;
   el.studio.textContent = state.settings.studioName;
   el.searchBtn.hidden = !v.search;
@@ -120,7 +127,7 @@ function renderNow() {
   el.filterBtn.querySelector('.dot')?.remove();
   if (filterCount()) el.filterBtn.append(h('span', { class: 'dot' }));
   for (const b of el.nav.children) {
-    const active = b.dataset.view === (current === 'network' ? 'board' : current); // the map is the board's other view
+    const active = b.dataset.view === (BOARD_VIEWS.has(current) ? 'board' : current); // the map and the schedule are the board's other views
     b.classList.toggle('active', active);
     if (active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
@@ -176,9 +183,10 @@ function updateTimerPill() {
 // ---------------- Onboarding ----------------
 function renderOnboarding() {
   el.app.classList.add('no-fab');
-  el.app.classList.remove('network-mode');
+  el.app.classList.remove('network-mode', 'schedule-mode');
   el.toggle.hidden = true;
   hideNetwork();
+  hideSchedule();
   el.title.textContent = 'Welcome';
   el.studio.textContent = '';
   el.searchBtn.hidden = el.filterBtn.hidden = true;
@@ -290,12 +298,14 @@ async function boot() {
     fab: document.getElementById('fab'),
     toggle: document.getElementById('viewToggle'),
     netview: document.getElementById('netview'),
+    schedview: document.getElementById('schedview'),
   });
   el.toggle.append(...TOGGLE.map(([key, label]) => h('button', {
     type: 'button', dataset: { view: key }, 'aria-pressed': 'false', title: `${label} view`,
     onclick: () => navigate(key),
   }, icon(VIEWS[key].icon), h('span', null, label))));
   initNetwork(el, { navigate, navKeys });
+  initSchedule(el);
   el.searchBtn.append(icon('search'));
   el.filterBtn.append(icon('filter'));
   el.fab.append(icon('plus'));
@@ -346,7 +356,7 @@ window.slipway = {
     if (!getState()?.meta.onboarded) return;
     closeAllOverlays();
     if (kind === 'new') setTimeout(() => quickAdd(), 250);
-    else navigate(kind === 'focus' || kind === 'network' ? kind : 'board');
+    else navigate(kind === 'focus' || kind === 'network' || kind === 'schedule' ? kind : 'board');
   },
 };
 window.slipwayFlush = () => flush();

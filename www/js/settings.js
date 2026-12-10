@@ -6,8 +6,9 @@ import {
 import { SWATCHES, SORTS, uid, ensureChecklist, emptyState, fmtDateTime, ago, defaultStages, assignees, joinAssignees } from './model.js';
 import { exportBackup, importBackup, exportCsv, shareText, boardToMarkdown } from './io.js';
 import { sampleState } from './seed.js';
+import { renameScheduleMember } from './schedata.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; });
 
@@ -152,6 +153,7 @@ function listEditor(title, key, appField, rerender) {
           if (!nv || nv === val) { input.value = val; return; }
           update(st => {
             st.settings[key] = st.settings[key].map(x => (x === val ? nv : x));
+            if (key === 'team') renameScheduleMember(st, val, nv);
             for (const a of st.apps) {
               if (appField === 'assignedTo') a.assignedTo = joinAssignees(assignees(a).map(x => (x.toLowerCase() === val.toLowerCase() ? nv : x)));
               else if (Array.isArray(a[appField])) a[appField] = a[appField].map(x => (x === val ? nv : x));

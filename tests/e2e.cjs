@@ -8,7 +8,7 @@ const { chromium, devices } = require('playwright');
 
 const ROOT = path.join(__dirname, '..', 'www');
 const SHOTS = process.env.SHOTS ? path.join(__dirname, 'screenshots') : null;
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm' };
 
 function serve() {
   const server = http.createServer((req, res) => {
@@ -299,6 +299,84 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     await page.waitForSelector('.card');
   });
 
+  // ---- Schedule view: Team Scheduler (Compose, compiled to WebAssembly) on the board's own data ----
+  const schedReady = () => page.waitForFunction(() => document.querySelector('iframe.schedframe')?.contentDocument?.documentElement?.classList.contains('ready'), null, { timeout: 60000 });
+  const schedBoard = () => page.evaluate(() => JSON.parse(window.slipwaySchedule.read()));
+  const priorities = () => page.evaluate(() => Object.fromEntries(window.slipway.getState().apps.map(a => [a.id, a.priority])));
+
+  await test('top-bar toggle opens Schedule on the same data', async () => {
+    await page.click('#viewToggle button[data-view="schedule"]');
+    await schedReady();
+    await wait(2500); // first frame of the week grid
+    assert(await page.locator('#viewToggle button[aria-pressed="true"]').getAttribute('data-view') === 'schedule', 'Schedule pressed');
+    assert(await page.locator('#schedview').isVisible() && await page.locator('#view').isHidden() && await page.locator('#fab').isHidden(), 'Schedule replaces the board and its FAB');
+    const b = await schedBoard();
+    const state = await page.evaluate(() => window.slipway.getState());
+    const active = state.apps.filter(a => !a.archived);
+    assert(b.tasks.length === active.length && active.every(a => b.tasks.some(t => t.id === 'app-' + a.id && t.title === a.name)), 'every active app is a task');
+    assert(state.settings.team.every(n => b.members.some(m => m.name === n && m.kind === 'AI_AGENT')), 'the AI team are agents');
+    assert(b.members[0].role === 'OWNER', 'with the owner');
+    await shot('13-schedule');
+  });
+
+  await test('a task saved in Schedule changes its app; Back closes Schedule\'s sheet first', async () => {
+    const before = await priorities();
+    await page.mouse.click(99, 640); // the first card in the backlog: the most urgent app
+    await wait(1200);
+    assert((await page.evaluate(() => history.state))?.ov, 'the open sheet holds a history entry');
+    await shot('14-schedule-task');
+    await page.goBack();
+    await wait(1000);
+    assert(await page.locator('#schedview').isVisible() && (await page.evaluate(() => history.state))?.tab === 'schedule', 'Back closed the sheet, Schedule still showing');
+    await page.mouse.click(99, 640);
+    await wait(1200);
+    await page.mouse.click(252, 497); // P2 Medium
+    await wait(300);
+    await page.mouse.click(360, 128); // Save
+    await wait(1200);
+    const after = await priorities();
+    const changed = Object.keys(after).filter(id => after[id] !== before[id]);
+    assert(changed.length === 1 && before[changed[0]] === 1 && after[changed[0]] === 3, 'P0 → P2 in Schedule is P1 → P3 on the board: ' + JSON.stringify(changed.map(id => [before[id], after[id]])));
+    const stored = await page.evaluate(() => window.slipway.getState().schedule);
+    assert(stored?.board?.members?.length && stored.sync[changed[0]]?.priority === 3, "Schedule's own data is kept in the board's store");
+    await page.evaluate(async (id) => { const { update } = await import('./js/store.js'); update(s => { s.apps.find(a => a.id === id).priority = 1; }); }, changed[0]);
+  });
+
+  await test('a change on the board reaches Schedule; leaving and coming back keeps it', async () => {
+    await page.evaluate(() => {
+      const host = window.slipwaySchedule;
+      window.__reads = 0;
+      const read = host.read;
+      host.read = () => { window.__reads++; return read(); };
+    });
+    await page.evaluate(async () => {
+      const { update } = await import('./js/store.js');
+      update(s => { s.apps.find(a => a.name === 'Hydra').name = 'Hydra Pro'; });
+    });
+    await wait(800);
+    assert(await page.evaluate(() => window.__reads) >= 1, 'Schedule read the board again');
+    assert((await schedBoard()).tasks.some(t => t.title === 'Hydra Pro'), 'renamed task');
+    await page.evaluate(async () => { const { update } = await import('./js/store.js'); update(s => { s.apps.find(a => a.name === 'Hydra Pro').name = 'Hydra'; }); });
+    await page.click('#viewToggle button[data-view="board"]');
+    await wait(300);
+    assert(await page.locator('#schedview').isHidden() && await page.locator('.card').count() > 40, 'board again');
+    await page.click('#viewToggle button[data-view="schedule"]');
+    await wait(500);
+    assert(await page.locator('#schedview').isVisible() && await page.locator('iframe.schedframe').count() === 1, 'the same Schedule, not reloaded');
+    await page.goBack();
+    await wait(300);
+    assert(await page.locator('#schedview').isHidden(), 'Back leaves Schedule');
+  });
+
+  await test('?view=schedule opens Schedule; schedule/ on its own moves into Slipway', async () => {
+    await page.goto(base + 'schedule/index.html');
+    await page.waitForSelector('body[data-ready]');
+    await page.waitForFunction(() => document.querySelector('#viewToggle button[aria-pressed="true"]')?.dataset.view === 'schedule');
+    await schedReady();
+    await page.click('#viewToggle button[data-view="board"]');
+    await page.waitForSelector('.card');
+  });
+
   await test('settings: theme switch + stage editor', async () => {
     await page.click('.nav-item[data-view="settings"]');
     await page.waitForSelector('.group');
@@ -349,6 +427,9 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     await page.waitForSelector('body[data-ready]', { timeout: 8000 });
     await page.click('.nav-item[data-view="board"]');
     assert(await page.locator('.card').count() > 10, 'board renders offline');
+    await page.click('#viewToggle button[data-view="schedule"]');
+    await schedReady();
+    await page.click('#viewToggle button[data-view="board"]');
     await ctx.setOffline(false);
   });
 

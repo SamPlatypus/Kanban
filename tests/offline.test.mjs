@@ -11,6 +11,12 @@ const WWW = fileURLToPath(new URL('../www/', import.meta.url));
 // src=/href= attributes, CSS url(), static and dynamic imports, fetch() — pointing off-origin.
 const REMOTE = /(?:\b(?:src|href)\s*=\s*['"]?|url\(\s*['"]?|\bfrom\s*['"]|\bimport\(\s*['"]|\bfetch\(\s*['"])(?:https?:)?\/\//g;
 
+// Generated code that names a remote URL it never loads in a browser.
+const NEVER_LOADED = {
+  // Kotlin/Wasm's loader: Deno's path module, imported only when the page runs under Deno.
+  'schedule/schedule.js': ['import("https://deno.land/std/path/mod.ts")'],
+};
+
 async function walk(dir) {
   const out = [];
   for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -36,8 +42,9 @@ test('no external URLs are loaded by either app', async () => {
   const files = (await walk(WWW)).filter((f) => /\.(html|css|js)$/.test(f));
   for (const f of files) {
     const text = await readFile(f, 'utf8');
-    const hits = [...text.matchAll(REMOTE)];
-    assert.equal(hits.length, 0, `${rel(f)} references a remote resource`);
+    const allowed = NEVER_LOADED[rel(f)] || [];
+    const hits = [...text.matchAll(REMOTE)].filter((m) => !allowed.some((a) => text.startsWith(a, m.index)));
+    assert.equal(hits.length, 0, `${rel(f)} references a remote resource: ${hits.map((m) => text.slice(m.index, m.index + 60)).join(' | ')}`);
   }
 });
 

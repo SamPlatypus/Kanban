@@ -1,8 +1,9 @@
 # Publishes the web app to GitHub Pages so it can be installed on Android from
 # Chrome ("Install app"). Needs repo Settings → Pages → Source: GitHub Actions.
 #
-# What is published is www/, as the site root: the whole app, board and network
-# map. There is no build step, so www/ is the build output (the same folder the
+# What is published is www/, as the site root: the whole app, board, network
+# map and Schedule. There is no build step (Schedule's build is committed in
+# www/schedule/), so www/ is the build output (the same folder the
 # APK packages). The repository root (README, docs/, tests/, android/) is never
 # published.
 name: Deploy to GitHub Pages
@@ -38,7 +39,7 @@ jobs:
       - uses: actions/configure-pages@v5
       - name: Check that www/ is the app
         run: |
-          for f in index.html sw.js manifest.webmanifest network/index.html; do
+          for f in index.html sw.js manifest.webmanifest network/index.html schedule/index.html schedule/schedule.js; do
             if [ ! -f "www/$f" ]; then
               echo "::error::www/$f is missing, so www/ is not the app. Nothing was deployed."
               exit 1

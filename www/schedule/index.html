@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Schedule · Slipway</title>
+  <!-- Team Scheduler, compiled to WebAssembly from schedule/ (npm run build:schedule). Opened on its own, it moves into Slipway. -->
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+    body { background: #f6f7f2; color: #5b6158; font: 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    @media (prefers-color-scheme: dark) { body { background: #11140f; color: #a9b0a4; } }
+    .boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .boot i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .ready .boot { display: none; }
+    .boot.failed i { display: none; }
+  </style>
+</head>
+<body>
+  <div class="boot" id="boot"><i></i><span>Loading Schedule…</span></div>
+  <script>
+    // Schedule needs WebAssembly garbage collection (Chrome and Android WebView 119+, Firefox 120+, Safari 18.2+).
+    (function () {
+      var ok = typeof WebAssembly === 'object' && typeof WebAssembly.validate === 'function' &&
+        WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 120, 0]));
+      if (ok) {
+        var s = document.createElement('script');
+        s.src = 'schedule.js';
+        s.onerror = fail;
+        document.body.appendChild(s);
+      } else fail();
+      function fail() {
+        var b = document.getElementById('boot');
+        b.className = 'boot failed';
+        b.lastChild.textContent = ok ? 'Schedule could not load. Reload to try again.' : 'Schedule needs a newer browser or Android System WebView (version 119 or later).';
+      }
+    })();
+  </script>
+</body>
+</html>
