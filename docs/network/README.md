@@ -153,7 +153,7 @@ node tests/network/serve.mjs [port]   # the same, on a port of your choice
 
 Any static file server works if it serves `www/`. The service worker needs `https://` or `localhost`.
 
-**Deploy:** the map ships with Slipway. `.github/workflows/pages.yml` publishes `www/` to GitHub Pages, and the map is at `<site>/network/`. Paths are relative, so it works from a project sub-path.
+**Deploy:** the map ships with Slipway. `.github/workflows/pages.yml` publishes `www/` (not the repository root) to GitHub Pages from the default branch, and the map is at `<site>/network/`. Paths are relative, so it works from a project sub-path.
 
 **Offline:** Slipway's service worker (`www/sw.js`) caches every file of both apps on first load. It lists them, and a test makes sure that list matches the shipped files. Opened on its own, the map registers that same worker. After that the app opens and works with no connection. When a new version is deployed, a toast offers **Reload**. If you change any shipped file, bump `VERSION` in `www/sw.js`.
 

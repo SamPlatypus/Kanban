@@ -48,7 +48,7 @@ Every build is signed with the same key, which is committed on purpose (see [Sig
 
 ### Web app (PWA)
 
-The `www/` folder is a complete installable web app. Host it on any static host over HTTPS. The included workflow publishes it to **GitHub Pages** on every push to `main`; enable Pages first under *Settings → Pages → Source: GitHub Actions*. Then open the site in Chrome on Android and choose **⋮ → Install app**. After the first load it works fully offline.
+The `www/` folder is a complete installable web app. Host it on any static host over HTTPS. The included workflow (`.github/workflows/pages.yml`) publishes `www/` as the site, never the repository root, to **GitHub Pages** on every push to the default branch. Set *Settings → Pages → Source* to *GitHub Actions* first. To publish another branch, open *Actions → Deploy to GitHub Pages → Run workflow* and pick it; *Settings → Environments → github-pages* must allow that branch. Then open the site in Chrome on Android and choose **⋮ → Install app**. After the first load it works fully offline.
 
 ---
 
@@ -262,7 +262,7 @@ The wrapper (`MainActivity.java`, with no dependencies) does the following:
 
 ### CI
 
-`.github/workflows/android.yml` runs all the tests (`npm test`: unit, board e2e and map e2e) and builds the APK on every push, and uploads the APK as an artifact. `.github/workflows/pages.yml` deploys `www/` to GitHub Pages from `main`, board and map together.
+`.github/workflows/android.yml` runs all the tests (`npm test`: unit, board e2e and map e2e) and builds the APK on every push, and uploads the APK as an artifact. `.github/workflows/pages.yml` deploys `www/` to GitHub Pages from the default branch, board and map together. Pushes to other branches start it too, but skip the deploy.
 
 ### Releasing a new version
 
