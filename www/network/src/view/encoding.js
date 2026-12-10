@@ -6,7 +6,10 @@
 // pairwise distinct under colour-vision deficiency, so every domain also gets
 // its own shape. Shape is the guaranteed channel; colour is the fast one.
 // The five sample domains use the five hues with the best all-pairs
-// normal-vision separation; slots 6–8 serve imported data with more domains.
+// normal-vision separation; slots 6–13 serve the studio's other domains and
+// imported data with more domains. Slots 9–13 stay in the same dark-surface
+// band (OKLCH L 0.48–0.70, at least 3:1 on the background), and in this order
+// neighbouring legend entries stay apart under colour-vision deficiency too.
 
 export const DOMAIN_COLORS = [
   '#338ced', // blue
@@ -17,9 +20,17 @@ export const DOMAIN_COLORS = [
   '#e76624', // orange (6th domain onward)
   '#9887ef', // violet
   '#eb6263', // red
+  '#a840c5', // purple
+  '#c985b1', // pink
+  '#a06434', // brown
+  '#25afd2', // sky
+  '#286cab', // slate
 ];
 
-export const SHAPES = ['circle', 'square', 'hexagon', 'triangle', 'diamond', 'pentagon', 'star', 'cross'];
+export const SHAPES = [
+  'circle', 'square', 'hexagon', 'triangle', 'diamond', 'pentagon', 'star', 'cross',
+  'triangle-down', 'dome', 'pill', 'hourglass', 'x',
+];
 
 // Scale so every shape has roughly the area of a circle of radius r.
 const AREA_SCALE = {
@@ -31,6 +42,11 @@ const AREA_SCALE = {
   pentagon: 1.15,
   star: 1.3,
   cross: 1.0,
+  'triangle-down': 1.42,
+  dome: 1.38, // radius of the half disc
+  pill: 1.32, // half-width; half-height is half of that
+  hourglass: 1.0, // half-width of the top and bottom edges
+  x: 1.0,
 };
 
 export function domainColor(i) {
@@ -84,9 +100,45 @@ export function shapePoints(shape, r) {
       }
       break;
     }
-    case 'cross': {
+    case 'cross':
+    case 'x': {
       const a = r * s, b = r * s * 0.38;
       pts = [[-b, -a], [b, -a], [b, -b], [a, -b], [a, b], [b, b], [b, a], [-b, a], [-b, b], [-a, b], [-a, -b], [-b, -b]];
+      // The x is the cross turned by 45°.
+      if (shape === 'x') pts = pts.map(([x, y]) => [(x - y) * Math.SQRT1_2, (x + y) * Math.SQRT1_2]);
+      break;
+    }
+    case 'triangle-down':
+      // The triangle upside down, nudged up for the same optical centring.
+      pts = polygon(3, r * s, Math.PI / 2).map(([x, y]) => [x, y - r * 0.12]);
+      break;
+    case 'dome': {
+      // Half disc, flat side down; the flat edge sits a little below centre.
+      const R = r * s, base = R * 0.45;
+      pts = [];
+      for (let k = 0; k <= 16; k++) {
+        const a = Math.PI + (k * Math.PI) / 16;
+        pts.push([R * Math.cos(a), base + R * Math.sin(a)]);
+      }
+      break;
+    }
+    case 'pill': {
+      // Horizontal capsule: two half discs joined by straight edges.
+      const w = r * s, hh = w / 2, cx = w - hh;
+      pts = [];
+      for (let k = 0; k <= 8; k++) {
+        const a = -Math.PI / 2 + (k * Math.PI) / 8;
+        pts.push([cx + hh * Math.cos(a), hh * Math.sin(a)]);
+      }
+      for (let k = 0; k <= 8; k++) {
+        const a = Math.PI / 2 + (k * Math.PI) / 8;
+        pts.push([-cx + hh * Math.cos(a), hh * Math.sin(a)]);
+      }
+      break;
+    }
+    case 'hourglass': {
+      const a = r * s, w = a * 0.3;
+      pts = [[-a, -a], [a, -a], [w, 0], [a, a], [-a, a], [-w, 0]];
       break;
     }
     default:

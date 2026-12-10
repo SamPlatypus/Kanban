@@ -26,7 +26,7 @@ It is built for phones first and runs fully offline: plain ES modules, no runtim
 | **Size** | How many apps it links to |
 | **Line weight and opacity** | How strongly two apps are coupled (see below) |
 
-Every domain has its own shape as well as its own colour. No five hues stay distinct for every kind of colour blindness, so shape is the channel you can always rely on. The five colours were checked against the dark surface for lightness, chroma, colour-blind separation and contrast. Three more slots (orange, violet, red, with pentagon, star and cross shapes) are reserved for imported data with up to 8 domains.
+Every domain has its own shape as well as its own colour. No five hues stay distinct for every kind of colour blindness, so shape is the channel you can always rely on. The five colours were checked against the dark surface for lightness, chroma, colour-blind separation and contrast. Eight more slots serve Slipway's other domains and imported data with up to 13 domains. In Slipway's sample they are Everyday life (orange pentagon), Productivity & tools (violet star), Chemistry (red cross), Music & sound (purple ▼ triangle), Art & creative (pink dome), Games (brown pill) and Biology (sky hourglass); the last slot (slate ✕) is for *No domain* when an app has none. The extra colours sit in the same lightness, chroma and contrast range, and neighbouring entries in the key stay apart for colour-blind readers too.
 
 ### How links are weighted
 
@@ -105,7 +105,7 @@ Inside Slipway the map has no data of its own. It reads the board's apps through
 - **Kept on this device, as before:** the layout, pins and the map's settings. Apps, stages and progress are saved with the board.
 - **Keys:** the map's keys work as listed above. Slipway's <kbd>N</kbd> (new app) and <kbd>1</kbd>–<kbd>5</kbd> (its tabs) work too, and <kbd>/</kbd> searches the map.
 
-The mapping between the two schemas is in Slipway's `www/js/netdata.js`. The board's schema is the master, and this format's extra fields are optional fields on it: the `domains` and `deps` catalogs, and `domain`, `deps`, `next` and `progress` on each app. Slipway's sample studio is these 31 apps plus its own 16 (46 on the map, as one is archived), in 7 domains with 46 dependencies and 155 links. It is written out in full in [`../combined-sample-data.json`](../combined-sample-data.json).
+The mapping between the two schemas is in Slipway's `www/js/netdata.js`. The board's schema is the master, and this format's extra fields are optional fields on it: the `domains` and `deps` catalogs, and `domain`, `deps`, `next` and `progress` on each app. Slipway's sample studio is these 31 apps plus its own 16 (46 on the map, as one is archived), in 12 domains (7 with apps so far) with 46 dependencies and 155 links. It is written out in full in [`../combined-sample-data.json`](../combined-sample-data.json).
 
 ## Your own data
 
@@ -114,7 +114,7 @@ The mapping between the two schemas is in Slipway's `www/js/netdata.js`. The boa
 ```jsonc
 {
   "title": "My studio",
-  "domains": [{ "id": "astro", "name": "Astronomy" }],          // 1–8; order sets colour and shape
+  "domains": [{ "id": "astro", "name": "Astronomy" }],          // 1–13; order sets colour and shape
   "deps": [
     { "id": "kepler", "name": "Kepler/K2 light curves",
       "kind": "dataset",                                         // dataset | api | library | framework
@@ -135,7 +135,7 @@ The mapping between the two schemas is in Slipway's `www/js/netdata.js`. The boa
 
 Imports are validated:
 
-- **Errors stop the import:** a missing domain, a duplicate id, or more than 8 domains or 5,000 apps.
+- **Errors stop the import:** a missing domain, a duplicate id, or more than 13 domains or 5,000 apps.
 - **Soft problems are fixed with a warning:** an unknown stage or kind, out-of-range progress, or a dep that isn't listed.
 
 Your data stays on the device. **Restore sample** brings back the built-in studio. (Inside Slipway, imports go to the board instead; see [Inside Slipway](#inside-slipway).)

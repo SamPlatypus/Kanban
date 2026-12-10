@@ -199,6 +199,26 @@
     {
       "id": "productivity",
       "name": "Productivity & tools"
+    },
+    {
+      "id": "chemistry",
+      "name": "Chemistry"
+    },
+    {
+      "id": "music",
+      "name": "Music & sound"
+    },
+    {
+      "id": "art",
+      "name": "Art & creative"
+    },
+    {
+      "id": "games",
+      "name": "Games"
+    },
+    {
+      "id": "biology",
+      "name": "Biology"
     }
   ],
   "deps": [

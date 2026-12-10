@@ -27,8 +27,8 @@ export { DEP_KINDS, DEP_KIND_LABEL, DOMAIN_COLORS };
 export const DEP_KIND_NAMES = { dataset: 'Dataset', api: 'API', library: 'Library', framework: 'Framework' };
 export const NET_STAGES = { planned: 'Planned', building: 'In progress', done: 'Done' };
 
-// The map's limits (www/network/src/core/schema.js): 8 domains, each with its own colour and shape.
-const MAX_DOMAINS = 8;
+// The map's limits (www/network/src/core/schema.js): 13 domains, each with its own colour and shape.
+const MAX_DOMAINS = 13;
 const MAX_APPS = 5000;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 /** Id of the catch-all domain for apps without one; an import gives its apps no domain. */
@@ -173,14 +173,19 @@ export function placement(state, stage, progress) {
 }
 
 // ---------------- board → map ----------------
-/** The map's domains for these apps: catalog order, only domains in use, a catch-all when needed. */
+/**
+ * The map's domains for these apps: every domain in the catalog, in catalog
+ * order, so each keeps its colour and shows in the map's filter and legend,
+ * even with no apps yet; a catch-all when needed. When they don't all fit,
+ * only the domains in use.
+ */
 function mapDomains(state, apps) {
   const seen = new Set();
   const catalog = cleanDomains(state.domains).map(d => ({ ...d, nid: netId(d.id) })).filter(d => !seen.has(d.nid) && seen.add(d.nid));
   const used = new Set(apps.map(a => a.domain));
-  let slots = catalog.filter(d => used.has(d.id));
-  const known = new Set(slots.map(d => d.id));
+  const known = new Set(catalog.map(d => d.id));
   const homeless = apps.some(a => !known.has(a.domain));
+  let slots = catalog.length + (homeless ? 1 : 0) <= MAX_DOMAINS ? catalog : catalog.filter(d => used.has(d.id));
   const room = homeless || slots.length > MAX_DOMAINS ? MAX_DOMAINS - 1 : MAX_DOMAINS;
   const folded = slots.length > room;
   slots = slots.slice(0, room);
@@ -252,7 +257,10 @@ export function appByNetId(state, id) {
 }
 
 // ---------------- map → board ----------------
-const DOMAIN_EMOJI = { astro: '🔭', earth: '🌍', life: '🧬', physics: '⚛️', math: '🧮' };
+const DOMAIN_EMOJI = {
+  astro: '🔭', earth: '🌍', life: '🧬', physics: '⚛️', math: '🧮',
+  chemistry: '⚗️', music: '🎵', art: '🎨', games: '🎮', biology: '🦠',
+};
 
 /**
  * A map app as a board app. Its stage and ticked criteria reproduce the map's

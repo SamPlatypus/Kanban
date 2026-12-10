@@ -124,8 +124,11 @@ class App {
 
     // Size comes from links under every dep kind, so toggling kinds never resizes nodes.
     const radius = Float32Array.from(full.nodes, (nd) => nodeRadius(nd.degree));
-    const group = Int32Array.from(full.nodes, (nd) => nd.domain);
-    this.sim = new Simulation().setNodes(n, { radius, group, groups: data.domains.length });
+    // Layout anchors go to the domains that have apps, so an empty domain leaves no gap.
+    const inUse = [...new Set(full.nodes.map((nd) => nd.domain))].sort((a, b) => a - b);
+    const anchorOf = new Map(inUse.map((d, k) => [d, k]));
+    const group = Int32Array.from(full.nodes, (nd) => anchorOf.get(nd.domain));
+    this.sim = new Simulation().setNodes(n, { radius, group, groups: inUse.length });
     this.applyPhysics();
     this.sim.setLinks(this.graph.edges);
     this.pinned = new Uint8Array(n);

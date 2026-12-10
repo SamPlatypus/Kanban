@@ -57,7 +57,8 @@ test("the map's view of the sample is valid and gives back the map's own sample"
   assert.ok(v.ok, v.errors.join(' '));
   assert.deepEqual(v.warnings, []);
   assert.equal(data.apps.length, s.apps.length - 1, 'the archived app is left off');
-  assert.equal(data.domains.length, 7);
+  assert.equal(data.domains.length, 12, 'every domain in the registry, with apps or not');
+  assert.deepEqual(data.domains.slice(7).map(d => d.name), ['Chemistry', 'Music & sound', 'Art & creative', 'Games', 'Biology']);
   for (const n of SAMPLE.apps) {
     const m = data.apps.find(a => a.id === n.id);
     assert.ok(m, n.id);
@@ -128,26 +129,29 @@ test('placement: each stage before the done one is an equal share of 0–100', (
   assert.equal(new Date(app.updatedAt).getMonth(), 1);
 });
 
-test('domains: only those in use, a catch-all for apps without one, at most 8', () => {
+test('domains: every one in the registry, a catch-all for apps without one, at most 13', () => {
   const s = board(b => {
     b.apps.push(newApp(b, { id: 'loose', name: 'Loose', stage: 'idea' }));
     b.domains.push({ id: 'unused', name: 'Unused' });
     return b;
   });
   let data = toNetworkDataset(s);
-  assert.deepEqual(data.domains.map(d => d.name), ['Tools', 'No domain']);
-  assert.equal(data.apps.find(a => a.id === 'loose').domain, data.domains[1].id);
+  assert.deepEqual(data.domains.map(d => d.name), ['Tools', 'Unused', 'No domain'], 'a domain with no apps yet still gets its slot');
+  assert.equal(data.apps.find(a => a.id === 'loose').domain, data.domains[2].id);
 
-  const many = board(b => {
-    for (let k = 0; k < 10; k++) {
+  const big = (every) => board(b => {
+    for (let k = 0; k < 14; k++) {
       b.domains.push({ id: `d${k}`, name: `D${k}` });
-      b.apps.push(newApp(b, { id: `a${k}`, name: `A${k}`, stage: 'idea', domain: `d${k}` }));
+      if (k % every === 0) b.apps.push(newApp(b, { id: `a${k}`, name: `A${k}`, stage: 'idea', domain: `d${k}` }));
     }
     return b;
   });
-  data = toNetworkDataset(many);
-  assert.equal(data.domains.length, 8);
-  assert.equal(data.domains[7].name, 'Other');
+  data = toNetworkDataset(big(2));
+  assert.deepEqual(data.domains.map(d => d.name), ['Tools', 'D0', 'D2', 'D4', 'D6', 'D8', 'D10', 'D12'], 'past 13, only the domains in use');
+  assert.ok(validateDataset(clone(data)).ok);
+  data = toNetworkDataset(big(1));
+  assert.equal(data.domains.length, 13);
+  assert.equal(data.domains[12].name, 'Other');
   assert.ok(validateDataset(clone(data)).ok);
 });
 

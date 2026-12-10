@@ -5,7 +5,7 @@
 import { DEP_KINDS, STAGES } from './graph.js';
 
 const MAX_APPS = 5000;
-const MAX_DOMAINS = 8;
+const MAX_DOMAINS = 13;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
 const str = (v, max = 400) => (typeof v === 'string' ? v.slice(0, max) : v == null ? '' : String(v).slice(0, max));

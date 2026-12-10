@@ -464,7 +464,7 @@ function networkPanel(state, app) {
   return h('div', null,
     h('div', { class: 'field' },
       h('label', null, color ? h('span', { class: 'net-dot', style: { '--c': color }, 'aria-hidden': 'true' }) : null, 'Domain'), dom,
-      h('div', { class: 'hint' }, 'Colour and shape on the map. Up to 8 domains get their own; more share one.')),
+      h('div', { class: 'hint' }, 'Colour and shape on the map. Up to 13 domains get their own; more share one.')),
     h('div', { class: 'field' }, h('div', { class: 'field-label' }, 'Shared assets'),
       mine.length ? h('div', { class: 'chips', style: 'margin-bottom:8px' }, mine.map(d => h('button', {
         class: 'chip on', title: [DEP_KIND_NAMES[d.kind], d.note].filter(Boolean).join(': '), 'aria-label': `Remove ${d.name}`,

@@ -13,6 +13,14 @@ const BOARD_DOMAINS = [
   { id: 'everyday', name: 'Everyday life' },
   { id: 'productivity', name: 'Productivity & tools' },
 ];
+/** More subject areas in the registry, after the ones in use, ready for new apps. */
+const MORE_DOMAINS = [
+  { id: 'chemistry', name: 'Chemistry' },
+  { id: 'music', name: 'Music & sound' },
+  { id: 'art', name: 'Art & creative' },
+  { id: 'games', name: 'Games' },
+  { id: 'biology', name: 'Biology' },
+];
 /** Shared assets behind the board's Android apps. */
 const BOARD_DEPS = [
   { id: 'glance', name: 'Jetpack Glance', kind: 'framework', note: 'Home-screen widgets built with Compose-style code.' },
@@ -176,7 +184,7 @@ export function sampleState(keepSettings) {
 
   // The network map's sample studio joins the same board. Its months move with the
   // calendar, so its latest update is always the current month.
-  s.domains = [...MAP_SAMPLE.domains, ...BOARD_DOMAINS].map(d => ({ ...d }));
+  s.domains = [...MAP_SAMPLE.domains, ...BOARD_DOMAINS, ...MORE_DOMAINS].map(d => ({ ...d }));
   s.deps = [...MAP_SAMPLE.deps, ...BOARD_DEPS].map(d => ({ ...d }));
   const shift = monthIndex(ymd(now)) - Math.max(...MAP_SAMPLE.apps.map(n => monthIndex(n.updated)));
   const move = (m) => monthAt(monthIndex(m) + shift);
