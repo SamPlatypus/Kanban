@@ -6,10 +6,13 @@
 // pairwise distinct under colour-vision deficiency, so every domain also gets
 // its own shape. Shape is the guaranteed channel; colour is the fast one.
 // The five sample domains use the five hues with the best all-pairs
-// normal-vision separation; slots 6–13 serve the studio's other domains and
-// imported data with more domains. Slots 9–13 stay in the same dark-surface
+// normal-vision separation; slots 6–22 serve the studio's other domains and
+// imported data with more domains. Slots 9–22 stay in the same dark-surface
 // band (OKLCH L 0.48–0.70, at least 3:1 on the background), and in this order
 // neighbouring legend entries stay apart under colour-vision deficiency too.
+// Slots 14–22 sit at least ΔE 8 from every other colour, further than the
+// closest pair among the first eight; their shapes differ most where colours
+// are closest.
 
 export const DOMAIN_COLORS = [
   '#338ced', // blue
@@ -25,11 +28,21 @@ export const DOMAIN_COLORS = [
   '#a06434', // brown
   '#25afd2', // sky
   '#286cab', // slate
+  '#ce0463', // crimson
+  '#5569df', // indigo
+  '#679153', // sage
+  '#ae6bbd', // orchid
+  '#944a47', // brick
+  '#06899d', // teal
+  '#785c00', // olive
+  '#5a3af7', // ultramarine
+  '#7f528a', // plum
 ];
 
 export const SHAPES = [
   'circle', 'square', 'hexagon', 'triangle', 'diamond', 'pentagon', 'star', 'cross',
   'triangle-down', 'dome', 'pill', 'hourglass', 'x',
+  'heart', 'parallelogram', 'crescent', 'bolt', 'sparkle', 'chevron', 'arrow', 'bowl', 'drop',
 ];
 
 // Scale so every shape has roughly the area of a circle of radius r.
@@ -47,6 +60,40 @@ const AREA_SCALE = {
   pill: 1.32, // half-width; half-height is half of that
   hourglass: 1.0, // half-width of the top and bottom edges
   x: 1.0,
+  heart: 1.07,
+  parallelogram: 1.09,
+  crescent: 1.3,
+  bolt: 1.3,
+  sparkle: 1.35, // tip radius
+  chevron: 1.27,
+  arrow: 1.23,
+  bowl: 1.38, // as the dome
+  drop: 1.21,
+};
+
+const arcPoints = (cx, cy, R, a0, a1, n) => Array.from({ length: n + 1 }, (_, k) => {
+  const a = a0 + ((a1 - a0) * k) / n;
+  return [cx + R * Math.cos(a), cy + R * Math.sin(a)];
+});
+const DEG = Math.PI / 180;
+// Outlines drawn at unit size, each with the point it is centred on: between
+// its centroid and the middle of its bounding box, so it looks centred.
+const OUTLINES = {
+  heart: {
+    pts: Array.from({ length: 40 }, (_, k) => {
+      const t = (k * 2 * Math.PI) / 40;
+      return [Math.sin(t) ** 3, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16];
+    }),
+    at: [0, 0.055],
+  },
+  parallelogram: { pts: [[-0.5, -0.7], [1.2, -0.7], [0.5, 0.7], [-1.2, 0.7]], at: [0, 0] },
+  // A disc with a smaller, offset disc taken out; the horns point right.
+  crescent: { pts: [...arcPoints(0, 0, 1, 53.13 * DEG, 306.87 * DEG, 20), ...arcPoints(0.42, 0, 0.82, 282.68 * DEG, 77.32 * DEG, 16)], at: [-0.31, 0] },
+  bolt: { pts: [[-0.2, -1], [0.62, -1], [0.22, -0.2], [0.72, -0.2], [-0.32, 1.05], [-0.06, 0.18], [-0.6, 0.18]], at: [0.045, -0.1] },
+  chevron: { pts: [[-0.55, -1], [0.15, -1], [0.85, 0], [0.15, 1], [-0.55, 1], [0.15, 0]], at: [0.15, 0] },
+  arrow: { pts: [[0, -1], [0.9, -0.05], [0.38, -0.05], [0.38, 1], [-0.38, 1], [-0.38, -0.05], [-0.9, -0.05]], at: [0, 0] },
+  // A disc with a point on top.
+  drop: { pts: [[0, -1], ...arcPoints(0, 0.28, 0.72, -34.2 * DEG, 214.2 * DEG, 20)], at: [0, 0.08] },
 };
 
 export function domainColor(i) {
@@ -112,14 +159,36 @@ export function shapePoints(shape, r) {
       // The triangle upside down, nudged up for the same optical centring.
       pts = polygon(3, r * s, Math.PI / 2).map(([x, y]) => [x, y - r * 0.12]);
       break;
-    case 'dome': {
-      // Half disc, flat side down; the flat edge sits a little below centre.
-      const R = r * s, base = R * 0.45;
+    case 'dome':
+    case 'bowl': {
+      // Half disc, flat side down (the bowl: flat side up); the flat edge sits a little off centre.
+      const R = r * s, base = R * 0.45, flip = shape === 'bowl' ? -1 : 1;
       pts = [];
       for (let k = 0; k <= 16; k++) {
         const a = Math.PI + (k * Math.PI) / 16;
-        pts.push([R * Math.cos(a), base + R * Math.sin(a)]);
+        pts.push([R * Math.cos(a), flip * (base + R * Math.sin(a))]);
       }
+      break;
+    }
+    case 'sparkle': {
+      // Four-pointed star.
+      pts = [];
+      for (let k = 0; k < 8; k++) {
+        const a = -Math.PI / 2 + (k * Math.PI) / 4;
+        const R = k % 2 ? r * s * 0.45 : r * s;
+        pts.push([R * Math.cos(a), R * Math.sin(a)]);
+      }
+      break;
+    }
+    case 'heart':
+    case 'parallelogram':
+    case 'crescent':
+    case 'bolt':
+    case 'chevron':
+    case 'arrow':
+    case 'drop': {
+      const { pts: unit, at: [cx, cy] } = OUTLINES[shape];
+      pts = unit.map(([x, y]) => [(x - cx) * r * s, (y - cy) * r * s]);
       break;
     }
     case 'pill': {

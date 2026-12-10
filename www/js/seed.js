@@ -20,6 +20,15 @@ const MORE_DOMAINS = [
   { id: 'art', name: 'Art & creative' },
   { id: 'games', name: 'Games' },
   { id: 'biology', name: 'Biology' },
+  { id: 'utility', name: 'Utility' },
+  { id: 'health', name: 'Health & Fitness' },
+  { id: 'finance', name: 'Finance' },
+  { id: 'education', name: 'Education' },
+  { id: 'lifestyle', name: 'Lifestyle' },
+  { id: 'social', name: 'Social' },
+  { id: 'business', name: 'Business' },
+  { id: 'trading', name: 'Trading Platforms' },
+  { id: 'websites', name: 'Websites' },
 ];
 /** Shared assets behind the board's Android apps. */
 const BOARD_DEPS = [

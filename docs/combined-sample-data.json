@@ -219,6 +219,42 @@
     {
       "id": "biology",
       "name": "Biology"
+    },
+    {
+      "id": "utility",
+      "name": "Utility"
+    },
+    {
+      "id": "health",
+      "name": "Health & Fitness"
+    },
+    {
+      "id": "finance",
+      "name": "Finance"
+    },
+    {
+      "id": "education",
+      "name": "Education"
+    },
+    {
+      "id": "lifestyle",
+      "name": "Lifestyle"
+    },
+    {
+      "id": "social",
+      "name": "Social"
+    },
+    {
+      "id": "business",
+      "name": "Business"
+    },
+    {
+      "id": "trading",
+      "name": "Trading Platforms"
+    },
+    {
+      "id": "websites",
+      "name": "Websites"
     }
   ],
   "deps": [

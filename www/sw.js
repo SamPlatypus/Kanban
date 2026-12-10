@@ -1,7 +1,7 @@
 // Slipway service worker: precache the app shell, serve it cache-first so the
 // app works fully offline. One worker serves both views: the board (this
 // folder) and the network map (network/). Bump VERSION on every release.
-const VERSION = 'slipway-v1.2.0-2';
+const VERSION = 'slipway-v1.2.0-3';
 const SHELL = [
   './',
   'index.html',

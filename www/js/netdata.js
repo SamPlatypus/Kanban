@@ -27,8 +27,8 @@ export { DEP_KINDS, DEP_KIND_LABEL, DOMAIN_COLORS };
 export const DEP_KIND_NAMES = { dataset: 'Dataset', api: 'API', library: 'Library', framework: 'Framework' };
 export const NET_STAGES = { planned: 'Planned', building: 'In progress', done: 'Done' };
 
-// The map's limits (www/network/src/core/schema.js): 13 domains, each with its own colour and shape.
-const MAX_DOMAINS = 13;
+// The map's limits (www/network/src/core/schema.js): 22 domains, each with its own colour and shape.
+const MAX_DOMAINS = 22;
 const MAX_APPS = 5000;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 /** Id of the catch-all domain for apps without one; an import gives its apps no domain. */
@@ -260,6 +260,8 @@ export function appByNetId(state, id) {
 const DOMAIN_EMOJI = {
   astro: '🔭', earth: '🌍', life: '🧬', physics: '⚛️', math: '🧮',
   chemistry: '⚗️', music: '🎵', art: '🎨', games: '🎮', biology: '🦠',
+  utility: '🔧', health: '💪', finance: '💰', education: '🎓', lifestyle: '🌿',
+  social: '💬', business: '💼', trading: '📈', websites: '🌐',
 };
 
 /**

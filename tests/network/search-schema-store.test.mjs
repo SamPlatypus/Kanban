@@ -83,8 +83,8 @@ test('schema rejects broken data with readable errors and soft-fixes small issue
 test('schema caps domains at what colour + shape can tell apart', () => {
   const domains = (n) => Array.from({ length: n }, (_, i) => ({ id: `d${i}`, name: `D${i}` }));
   const check = (n) => validateDataset({ domains: domains(n), deps: [], apps: [{ id: 'a', domain: 'd0', stage: 'done' }] });
-  assert.equal(check(13).ok, true);
-  assert.equal(check(14).ok, false);
+  assert.equal(check(22).ok, true);
+  assert.equal(check(23).ok, false);
 });
 
 test('datasetKey is stable and id-sensitive', () => {

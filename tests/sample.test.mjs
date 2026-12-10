@@ -57,8 +57,9 @@ test("the map's view of the sample is valid and gives back the map's own sample"
   assert.ok(v.ok, v.errors.join(' '));
   assert.deepEqual(v.warnings, []);
   assert.equal(data.apps.length, s.apps.length - 1, 'the archived app is left off');
-  assert.equal(data.domains.length, 12, 'every domain in the registry, with apps or not');
-  assert.deepEqual(data.domains.slice(7).map(d => d.name), ['Chemistry', 'Music & sound', 'Art & creative', 'Games', 'Biology']);
+  assert.equal(data.domains.length, 21, 'every domain in the registry, with apps or not');
+  assert.deepEqual(data.domains.slice(7).map(d => d.name), ['Chemistry', 'Music & sound', 'Art & creative', 'Games', 'Biology', 'Utility', 'Health & Fitness', 'Finance', 'Education', 'Lifestyle', 'Social', 'Business', 'Trading Platforms', 'Websites']);
+  assert.equal(new Set(s.domains.map(d => d.name.toLowerCase())).size, s.domains.length, 'no domain is listed twice');
   for (const n of SAMPLE.apps) {
     const m = data.apps.find(a => a.id === n.id);
     assert.ok(m, n.id);
@@ -129,7 +130,7 @@ test('placement: each stage before the done one is an equal share of 0–100', (
   assert.equal(new Date(app.updatedAt).getMonth(), 1);
 });
 
-test('domains: every one in the registry, a catch-all for apps without one, at most 13', () => {
+test('domains: every one in the registry, a catch-all for apps without one, at most 22', () => {
   const s = board(b => {
     b.apps.push(newApp(b, { id: 'loose', name: 'Loose', stage: 'idea' }));
     b.domains.push({ id: 'unused', name: 'Unused' });
@@ -140,18 +141,18 @@ test('domains: every one in the registry, a catch-all for apps without one, at m
   assert.equal(data.apps.find(a => a.id === 'loose').domain, data.domains[2].id);
 
   const big = (every) => board(b => {
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < 23; k++) {
       b.domains.push({ id: `d${k}`, name: `D${k}` });
       if (k % every === 0) b.apps.push(newApp(b, { id: `a${k}`, name: `A${k}`, stage: 'idea', domain: `d${k}` }));
     }
     return b;
   });
   data = toNetworkDataset(big(2));
-  assert.deepEqual(data.domains.map(d => d.name), ['Tools', 'D0', 'D2', 'D4', 'D6', 'D8', 'D10', 'D12'], 'past 13, only the domains in use');
+  assert.deepEqual(data.domains.map(d => d.name), ['Tools', 'D0', 'D2', 'D4', 'D6', 'D8', 'D10', 'D12', 'D14', 'D16', 'D18', 'D20', 'D22'], 'past 22, only the domains in use');
   assert.ok(validateDataset(clone(data)).ok);
   data = toNetworkDataset(big(1));
-  assert.equal(data.domains.length, 13);
-  assert.equal(data.domains[12].name, 'Other');
+  assert.equal(data.domains.length, 22);
+  assert.equal(data.domains[21].name, 'Other');
   assert.ok(validateDataset(clone(data)).ok);
 });
 

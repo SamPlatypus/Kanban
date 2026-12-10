@@ -212,9 +212,9 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     const map = await mapFrame().evaluate(() => ({ n: window.__brainmap.graph.nodes.length, source: window.__brainmap.source, domains: window.__brainmap.data.domains.map(d => d.name) }));
     const active = await page.evaluate(() => window.slipway.getState().apps.filter(a => !a.archived).length);
     assert(map.source === 'shared' && map.n === active, `map shows the board's ${active} active apps (got ${map.n})`);
-    assert(map.domains.length === 13 && map.domains[12] === 'No domain', 'twelve domains, plus one for Zebra Budget, which has none: ' + map.domains);
+    assert(map.domains.length === 22 && map.domains[21] === 'No domain', 'twenty-one domains, plus one for Zebra Budget, which has none: ' + map.domains);
     const chips = await mapFrame().locator('#filters .chip .c-name').allTextContents();
-    assert(['Chemistry', 'Music & sound', 'Art & creative', 'Games', 'Biology'].every(d => chips.includes(d)), 'the domain filter lists the new domains: ' + chips);
+    assert(['Chemistry', 'Music & sound', 'Art & creative', 'Games', 'Biology', 'Utility', 'Health & Fitness', 'Finance', 'Education', 'Lifestyle', 'Social', 'Business', 'Trading Platforms', 'Websites'].every(d => chips.includes(d)), 'the domain filter lists the new domains: ' + chips);
     assert(await page.locator('#viewToggle button[aria-pressed="true"]').getAttribute('data-view') === 'network', 'Network pressed');
     assert(await page.locator('#view').isHidden() && await page.locator('#fab').isHidden() && await page.locator('#searchBtn').isHidden(), 'the map replaces the board, its FAB and search');
     await wait(1500);
@@ -320,7 +320,7 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     await dl.saveAs(backup);
     const data = JSON.parse(fs.readFileSync(backup, 'utf8'));
     assert(data.app === 'slipway' && data.apps.length === 48, 'backup has 48 apps');
-    assert(data.domains.length === 12 && data.deps.length === 46, 'backup keeps the domains and shared assets');
+    assert(data.domains.length === 21 && data.deps.length === 46, 'backup keeps the domains and shared assets');
   });
 
   await test('restore (replace) from backup after erasing', async () => {
@@ -337,7 +337,7 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     await wait(500);
     state = await page.evaluate(() => window.slipway.getState());
     assert(state.apps.length === 48, 'restored 48 apps');
-    assert(state.domains.length === 12 && state.apps.find(a => a.name === 'Hydra').deps.includes('glance'), 'network fields restored');
+    assert(state.domains.length === 21 && state.apps.find(a => a.name === 'Hydra').deps.includes('glance'), 'network fields restored');
   });
 
   await test('works offline after first load (service worker)', async () => {
