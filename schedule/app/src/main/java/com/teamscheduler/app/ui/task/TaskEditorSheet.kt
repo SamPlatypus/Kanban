@@ -69,6 +69,7 @@ import com.teamscheduler.app.ui.components.MemberAvatar
 import com.teamscheduler.app.ui.components.ScorePill
 import com.teamscheduler.app.ui.components.SectionHeader
 import com.teamscheduler.app.ui.components.SegmentedChoice
+import com.teamscheduler.app.ui.components.SkillPicker
 import com.teamscheduler.app.ui.components.Stepper
 import com.teamscheduler.app.ui.components.SwitchRow
 import com.teamscheduler.app.ui.components.Tag
@@ -85,6 +86,7 @@ import com.teamscheduler.engine.model.AutoCompletePolicy
 import com.teamscheduler.engine.model.Member
 import com.teamscheduler.engine.model.MemberKind
 import com.teamscheduler.engine.model.Priority
+import com.teamscheduler.engine.model.Skills
 import com.teamscheduler.engine.model.Task
 import com.teamscheduler.engine.model.TaskStatus
 import com.teamscheduler.engine.model.Visibility
@@ -276,7 +278,16 @@ fun TaskEditorSheet(
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 DependencyEditor(studio, existing, draft, enabled = canEdit) { draft = draft.copy(dependsOn = it) }
                 CsvField("Exclusive resources", "e.g. staging-db, gpu", draft.resources, canEdit) { draft = draft.copy(resources = it) }
-                CsvField("Required skills", "e.g. android, design", draft.requiredSkills, canEdit) { draft = draft.copy(requiredSkills = it) }
+                SkillPicker(
+                    label = "Required skills",
+                    selected = draft.requiredSkills,
+                    options = remember(studio.board.revision) { Skills.options(studio.board) },
+                    onChange = { draft = draft.copy(requiredSkills = it) },
+                    enabled = canEdit,
+                    placeholder = "Any skills",
+                    supportingText = "Dispatch gives the task to people and agents with these skills.",
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Text("Who can take it", style = MaterialTheme.typography.labelLarge)
                 SegmentedChoice(
                     options = AssigneeConstraint.entries,
@@ -421,7 +432,10 @@ private fun SuggestionList(studio: Studio, suggestions: List<TaskSuggestion>, on
 
 @Composable
 private fun AssigneeField(studio: Studio, draft: TaskDraft, enabled: Boolean, onSelect: (Member?) -> Unit) {
-    val candidates = studio.board.members.filter { it.active && draft.assigneeConstraint.allows(it.kind) }
+    // Best skill match first, so the agents tagged with the task's skills are at the top.
+    val candidates = studio.board.members
+        .filter { it.active && draft.assigneeConstraint.allows(it.kind) }
+        .sortedByDescending { Skills.coverage(draft.requiredSkills, it.skills) }
     val selected = studio.member(draft.assigneeId)
     DropdownField(
         label = "Assignee",
@@ -430,7 +444,9 @@ private fun AssigneeField(studio: Studio, draft: TaskDraft, enabled: Boolean, on
         optionLabel = { m ->
             when {
                 m == null -> "Unassigned (backlog for dispatch)"
-                draft.requiredSkills.isNotEmpty() && !m.hasSkills(draft.requiredSkills) -> "${m.name} · ${m.kind.label} · missing skills"
+                draft.requiredSkills.isNotEmpty() && !m.hasSkills(draft.requiredSkills) ->
+                    "${m.name} · ${m.kind.label} · lacks ${Skills.labels(Skills.missing(draft.requiredSkills, m.skills)).joinToString(", ")}"
+                draft.requiredSkills.isNotEmpty() -> "${m.name} · ${m.kind.label} · has the skills"
                 else -> "${m.name} · ${m.kind.label}"
             }
         },

@@ -4,6 +4,7 @@ import com.teamscheduler.engine.model.BoardState
 import com.teamscheduler.engine.model.Member
 import com.teamscheduler.engine.model.MemberId
 import com.teamscheduler.engine.model.Role
+import com.teamscheduler.engine.model.Skills
 import com.teamscheduler.engine.model.Task
 import com.teamscheduler.engine.model.TaskId
 import com.teamscheduler.engine.priority.PriorityScorer
@@ -47,11 +48,8 @@ class Dispatcher {
         else -> null
     }
 
-    fun skillCoverage(task: Task, member: Member): Double {
-        if (task.requiredSkills.isEmpty()) return 1.0
-        val req = task.requiredSkills.map { it.lowercase().trim() }.toSet()
-        return req.count { it in member.normalizedSkills() }.toDouble() / req.size
-    }
+    /** Share of the task's skill tags the member has (1 when the task names none). */
+    fun skillCoverage(task: Task, member: Member): Double = Skills.coverage(task.requiredSkills, member.skills)
 
     /** Weekly capacity in minutes: per day, the smaller of daily capacity and working-window minutes × parallelism. */
     fun capacity(member: Member, window: WeekWindow): Int = window.days.sumOf { d ->
@@ -92,7 +90,7 @@ class Dispatcher {
                 val headroom = (1.0 - load).coerceIn(0.0, 1.0)
                 val score = 0.45 * coverage + 0.25 * headroom + 0.20 * soonness + 0.10 * continuity
                 val reasons = buildList {
-                    if (task.requiredSkills.isNotEmpty()) add(if (coverage >= 1.0) "has every required skill" else "covers ${(coverage * 100).toInt()}% of skills")
+                    if (task.requiredSkills.isNotEmpty()) add(if (coverage >= 1.0) "has every required skill" else "lacks ${Skills.missing(task.requiredSkills, m.skills).joinToString(", ") { Skills.label(it) }}")
                     add("${(load * 100).toInt()}% booked this week")
                     add(earliest?.let { "free from ${com.teamscheduler.engine.conflict.ConflictDetector.describeMoment(it.startAbs)}" } ?: "no free slot this week")
                     if (continuity > 0) add("already owns linked work")

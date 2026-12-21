@@ -8,6 +8,7 @@ import com.teamscheduler.engine.model.IdGenerator
 import com.teamscheduler.engine.model.Member
 import com.teamscheduler.engine.model.MemberKind
 import com.teamscheduler.engine.model.Role
+import com.teamscheduler.engine.model.Skills
 import com.teamscheduler.engine.model.Task
 import com.teamscheduler.engine.model.TaskStatus
 import com.teamscheduler.engine.persist.IntegrityRepair
@@ -256,7 +257,7 @@ class BoardReducer(
             due = draft.due,
             dependsOn = draft.dependsOn,
             resources = cleanTags(draft.resources),
-            requiredSkills = cleanTags(draft.requiredSkills),
+            requiredSkills = cleanSkills(draft.requiredSkills),
             assigneeConstraint = draft.assigneeConstraint,
             pinned = draft.pinned,
             visibility = draft.visibility,
@@ -290,7 +291,7 @@ class BoardReducer(
             due = draft.due,
             dependsOn = draft.dependsOn,
             resources = cleanTags(draft.resources),
-            requiredSkills = cleanTags(draft.requiredSkills),
+            requiredSkills = cleanSkills(draft.requiredSkills),
             assigneeConstraint = draft.assigneeConstraint,
             pinned = draft.pinned,
             visibility = draft.visibility,
@@ -421,7 +422,7 @@ class BoardReducer(
         }
         val cleaned = member.copy(
             name = member.name.trim(),
-            skills = cleanTags(member.skills),
+            skills = cleanSkills(member.skills),
             maxConcurrent = if (member.kind == MemberKind.HUMAN) 1 else member.maxConcurrent,
             availability = member.availability.normalized(),
         )
@@ -470,7 +471,7 @@ class BoardReducer(
             val m = state.member(a) ?: return reject("Assignee not found")
             if (!s.assigneeConstraint.allows(m.kind)) return reject("This series is for ${s.assigneeConstraint.label.lowercase()}")
         }
-        val cleaned = s.copy(title = s.title.trim(), resources = cleanTags(s.resources), requiredSkills = cleanTags(s.requiredSkills))
+        val cleaned = s.copy(title = s.title.trim(), resources = cleanTags(s.resources), requiredSkills = cleanSkills(s.requiredSkills))
         val exists = state.series.any { it.id == s.id }
         val seriesList = if (exists) state.series.map { if (it.id == s.id) cleaned else it } else state.series + cleaned
         val today = now.toLocalDate()
@@ -486,4 +487,7 @@ class BoardReducer(
     }
 
     private fun cleanTags(tags: Set<String>): Set<String> = tags.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSortedSet()
+
+    /** Skill tags as [Skills.normalize] writes them, so the scheduler matches them by tag. */
+    private fun cleanSkills(tags: Set<String>): Set<String> = Skills.normalize(tags).toSortedSet()
 }

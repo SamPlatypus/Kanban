@@ -2,7 +2,7 @@
 // app works fully offline. One worker serves every view: the board (this
 // folder), the network map (network/) and Schedule (schedule/). Bump VERSION
 // on every release.
-const VERSION = 'slipway-v1.3.0-1';
+const VERSION = 'slipway-v1.3.0-2';
 const SHELL = [
   './',
   'index.html',
@@ -58,7 +58,7 @@ const SHELL = [
   // Schedule (Team Scheduler, compiled to WebAssembly): written by npm run build:schedule
   'schedule/index.html',
   'schedule/0c7a3ff214d646587a58.wasm',
-  'schedule/5746f2cc5be507862d4d.wasm',
+  'schedule/dbda01c1769907b005bb.wasm',
   'schedule/schedule.js',
   'schedule/schedule.js.LICENSE.txt',
   // end of Schedule

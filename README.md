@@ -180,6 +180,7 @@ The **Board / Network** toggle in the top bar switches between the kanban and a 
 | Status | Done in a launched stage, Blocked while the app is blocked (with its reason), otherwise To do | kept in Schedule until the app changes stage or is blocked or unblocked |
 | Members | you, every name on the AI team and every name in *Assigned to* (agents working 06:00–23:00 every day, two tasks at a time) | a new agent joins the AI team; renaming or removing a member renames or removes it on the team and on every app |
 
+- **Skills.** Each person and agent picks skills from a dropdown (*Studio → Team* in Schedule): Coding, Design, Creative, Images, Research, Audio, Prompt engineering, Project management, Beta testing and Other. Tick as many as apply. *Custom skill…* types a new one, and every skills dropdown offers it from then on. An agent needs at least one skill to be saved; agents that join from the AI team start with none, and the team list says *No skills yet*. A task's *Required skills* uses the same dropdown, and the scheduler matches tasks to agents by these tags: auto-dispatch gives each task to the person or agent who has the most of its skills (never to one who has none of them), the *Assignee* list puts the best matches first and names any missing skill, and *Conflicts* flags an assignee without them. Tags are stored in lower case (`prompt engineering`). Skills typed before the dropdown existed are kept as custom skills.
 - **What only Schedule knows** is kept in the board's data too, as one optional field (`schedule`): people's working hours, skills and roles, when and for how long each app is scheduled, its status there, tasks made in Schedule, recurring work, palettes, the grid and the lens. Backups, snapshots and restores include it.
 - **Both ways, live.** A change on the board (or in another tab) shows in Schedule at once, and a change in Schedule shows on the board. Schedule writes only the fields you changed in it, so an edit made on the board while Schedule was open is never undone. Schedule's own *Undo* goes back to the last change made on the board.
 - **Deleting an app's task** in Schedule leaves the app on the board; it stays off Schedule until it moves to another stage.
@@ -255,7 +256,7 @@ npm run build:schedule     # build Schedule (schedule/, Gradle) into www/schedul
 npm run test:schedule      # Team Scheduler's engine tests, on the JVM and on WebAssembly
 ```
 
-The e2e suite (`tests/e2e.cjs`) runs 37 tests against the real app in headless Chromium, using CDP touch events for the drag tests. It covers:
+The e2e suite (`tests/e2e.cjs`) runs 38 tests against the real app in headless Chromium, using CDP touch events for the drag tests. It covers:
 - onboarding, quick add, persistence across reloads
 - the criteria gate and undo
 - touch drag between columns, the long-press menu, and the back button
@@ -263,7 +264,7 @@ The e2e suite (`tests/e2e.cjs`) runs 37 tests against the real app in headless C
 - backup and restore, offline loading through the service worker
 - GitHub/file-path fields staying plain text, assignee badges and roster chips, overdue/soon/on-track due badges, P1–P3 and per-platform badges, PM pass/fail with notes, the new filters, bulk assign, CSV columns, and restoring a backup made before these fields existed
 - the Board / Network toggle over one dataset: a stage changed on the map moving the card through the gate, manual progress, *Details* and *Show on network map*, edits on the app page redrawing the map, board shortcuts from the map, `?view=network`, and the map after restoring a backup with no network fields
-- the Schedule view: every app a task and the AI team its agents, a task saved in Schedule changing its app, Back closing Schedule's sheet first, a board change reaching Schedule, `?view=schedule` and `/schedule/` on its own, and Schedule offline
+- the Schedule view: every app a task and the AI team its agents, a task saved in Schedule changing its app, an agent's skills picked from the dropdown with a custom one, Back closing Schedule's sheet first, a board change reaching Schedule, `?view=schedule` and `/schedule/` on its own, and Schedule offline
 - the native bridge contract with a fake `SlipwayNative` (the same calls the APK makes)
 - no console errors
 

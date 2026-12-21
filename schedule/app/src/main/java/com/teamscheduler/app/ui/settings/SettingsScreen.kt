@@ -62,6 +62,7 @@ import com.teamscheduler.engine.access.Permission
 import com.teamscheduler.engine.command.Command
 import com.teamscheduler.engine.model.GridConfig
 import com.teamscheduler.engine.model.Member
+import com.teamscheduler.engine.model.Skills
 import com.teamscheduler.engine.recurrence.SeriesAnalytics
 import com.teamscheduler.engine.theme.DarkMode
 import com.teamscheduler.engine.theme.Palette
@@ -160,7 +161,11 @@ fun SettingsScreen(studio: Studio, vm: SchedulerViewModel, onOpen: (Sheet) -> Un
                     Text(
                         buildString {
                             append(m.role.label)
-                            if (m.skills.isNotEmpty()) append(" · ").append(Fmt.csv(m.skills))
+                            if (m.skills.isNotEmpty()) {
+                                append(" · ").append(Skills.labels(m.skills).joinToString(", "))
+                            } else if (m.isAgent) {
+                                append(" · No skills yet")
+                            }
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

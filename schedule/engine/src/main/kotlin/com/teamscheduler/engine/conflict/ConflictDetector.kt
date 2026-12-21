@@ -5,6 +5,7 @@ import com.teamscheduler.engine.model.BoardState
 import com.teamscheduler.engine.model.Member
 import com.teamscheduler.engine.model.MemberId
 import com.teamscheduler.engine.model.MemberKind
+import com.teamscheduler.engine.model.Skills
 import com.teamscheduler.engine.model.Task
 import com.teamscheduler.engine.model.TaskId
 import com.teamscheduler.engine.model.TaskStatus
@@ -392,7 +393,7 @@ class ConflictDetector {
                 )
             }
             if (task.requiredSkills.isNotEmpty() && !member.hasSkills(task.requiredSkills)) {
-                val missing = task.requiredSkills.map { it.lowercase().trim() }.toSet() - member.normalizedSkills()
+                val missing = Skills.missing(task.requiredSkills, member.skills)
                 out += Conflict(
                     type = ConflictType.SKILL_GAP,
                     severity = Severity.INFO,
@@ -400,7 +401,7 @@ class ConflictDetector {
                     memberIds = listOf(member.id),
                     range = task.slot?.range,
                     title = "${member.name} lacks skills for '${task.title}'",
-                    detail = "Missing: ${missing.sorted().joinToString(", ")}.",
+                    detail = "Missing: ${missing.joinToString(", ") { Skills.label(it) }}.",
                 )
             }
         }

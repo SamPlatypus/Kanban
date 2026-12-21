@@ -78,7 +78,7 @@ function week(days, startMinute, endMinute) {
 /** The studio owner when Schedule has no members yet (the scheduler's own default). */
 export function defaultOwner(name = 'You') {
   return {
-    id: OWNER_ID, name, kind: 'HUMAN', role: 'OWNER', skills: ['planning', 'review'],
+    id: OWNER_ID, name, kind: 'HUMAN', role: 'OWNER', skills: ['project management'],
     availability: week([1, 2, 3, 4, 5], 9 * 60, 18 * 60), maxConcurrent: 1, dailyCapacityMinutes: 8 * 60, colorIndex: 0, active: true,
   };
 }

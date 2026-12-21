@@ -193,7 +193,7 @@ object IntegrityRepair {
         name = "You",
         kind = MemberKind.HUMAN,
         role = Role.OWNER,
-        skills = setOf("planning", "review"),
+        skills = setOf("project management"),
         availability = Availability.weekdays(9 * 60, 18 * 60),
         dailyCapacityMinutes = 8 * 60,
         colorIndex = 0,

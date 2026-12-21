@@ -50,6 +50,7 @@ import com.teamscheduler.app.ui.components.Fmt
 import com.teamscheduler.app.ui.components.MemberAvatar
 import com.teamscheduler.app.ui.components.SectionHeader
 import com.teamscheduler.app.ui.components.SegmentedChoice
+import com.teamscheduler.app.ui.components.SkillPicker
 import com.teamscheduler.app.ui.components.Stepper
 import com.teamscheduler.app.ui.components.SwitchRow
 import com.teamscheduler.app.ui.theme.LocalStudioColors
@@ -61,6 +62,7 @@ import com.teamscheduler.engine.model.MemberId
 import com.teamscheduler.engine.model.MemberKind
 import com.teamscheduler.engine.model.RandomIdGenerator
 import com.teamscheduler.engine.model.Role
+import com.teamscheduler.engine.model.Skills
 import com.teamscheduler.engine.model.WorkWindow
 import com.teamscheduler.engine.time.MINUTES_PER_DAY
 import java.time.DayOfWeek
@@ -77,7 +79,7 @@ fun MemberEditorSheet(studio: Studio, vm: SchedulerViewModel, memberId: MemberId
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var kind by remember { mutableStateOf(existing?.kind ?: MemberKind.HUMAN) }
     var role by remember { mutableStateOf(existing?.role ?: Role.COLLABORATOR) }
-    var skills by remember { mutableStateOf(existing?.skills?.let(Fmt::csv) ?: "") }
+    var skills by remember { mutableStateOf(Skills.normalize(existing?.skills.orEmpty())) }
     var days by remember {
         mutableStateOf(existing?.availability?.days?.filterValues { it.isNotEmpty() }?.keys?.map(DayOfWeek::of)?.toSet() ?: DayOfWeek.entries.filter { it.value <= 5 }.toSet())
     }
@@ -100,7 +102,7 @@ fun MemberEditorSheet(studio: Studio, vm: SchedulerViewModel, memberId: MemberId
             name = name.trim(),
             kind = kind,
             role = if (agent) Role.AGENT else if (role == Role.AGENT) Role.COLLABORATOR else role,
-            skills = Fmt.parseCsv(skills),
+            skills = skills,
             availability = Availability(days.associate { it.value to listOf(WorkWindow(startMinute, endMinute)) }),
             maxConcurrent = if (agent) parallel else 1,
             dailyCapacityMinutes = capacity,
@@ -144,12 +146,16 @@ fun MemberEditorSheet(studio: Studio, vm: SchedulerViewModel, memberId: MemberId
                         onSelect = { role = it },
                     )
                 }
-                OutlinedTextField(
-                    value = skills,
-                    onValueChange = { skills = it },
-                    label = { Text("Skills") },
-                    placeholder = { Text("android, backend, design") },
-                    singleLine = true,
+                SkillPicker(
+                    label = "Skills",
+                    selected = skills,
+                    options = remember(studio.board.revision) { Skills.options(studio.board) },
+                    onChange = { skills = it },
+                    supportingText = if (kind == MemberKind.AI_AGENT) {
+                        "Pick one or more: the scheduler matches tasks to agents by these skills."
+                    } else {
+                        "The scheduler matches tasks to people by these skills."
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text("Colour", style = MaterialTheme.typography.labelLarge)
@@ -271,7 +277,8 @@ fun MemberEditorSheet(studio: Studio, vm: SchedulerViewModel, memberId: MemberId
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onDismiss) { Text("Cancel") }
             Button(
-                enabled = name.isNotBlank() && days.isNotEmpty(),
+                // Every agent has at least one skill, so the scheduler can match work to it.
+                enabled = name.isNotBlank() && days.isNotEmpty() && (kind != MemberKind.AI_AGENT || skills.isNotEmpty()),
                 onClick = {
                     val member = runCatching { build() }.getOrNull()
                     if (member != null && vm.dispatch(Command.UpsertMember(member))) onDismiss()

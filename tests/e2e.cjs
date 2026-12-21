@@ -342,6 +342,39 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
     await page.evaluate(async (id) => { const { update } = await import('./js/store.js'); update(s => { s.apps.find(a => a.id === id).priority = 1; }); }, changed[0]);
   });
 
+  await test('an agent\'s skills come from a dropdown, several at once, plus a custom one', async () => {
+    const claudeSkills = async () => (await schedBoard()).members.find(m => m.name === 'Claude').skills;
+    assert((await claudeSkills()).length === 0, 'the AI team starts without skills');
+    await page.mouse.click(362, 735); // Studio tab
+    await wait(1200);
+    await page.mouse.move(200, 400);
+    await page.mouse.wheel(0, 900); // down to the team
+    await wait(1200);
+    await page.mouse.click(95, 600); // Claude
+    await wait(1500);
+    await page.mouse.click(206, 328); // the Skills dropdown
+    await wait(1000);
+    await page.mouse.click(86, 136); // Coding
+    await wait(400);
+    await page.mouse.click(86, 424); // Prompt engineering (the menu stays open)
+    await wait(600);
+    await shot('15-schedule-skills');
+    await page.mouse.click(86, 617); // Custom skill…
+    await wait(1000);
+    await page.keyboard.type('Video  Editing');
+    await page.keyboard.press('Enter');
+    await wait(800);
+    await page.mouse.click(357, 741); // Save
+    await wait(1500);
+    const skills = await claudeSkills();
+    assert(JSON.stringify(skills) === JSON.stringify(['coding', 'prompt engineering', 'video editing']), 'saved as tags: ' + JSON.stringify(skills));
+    const stored = await page.evaluate(() => window.slipway.getState().schedule.board.members.find(m => m.name === 'Claude').skills);
+    assert(stored.includes('video editing'), "kept in the board's store");
+    await page.goBack(); // closes the Studio tab, not Schedule
+    await wait(1000);
+    assert(await page.locator('#schedview').isVisible() && (await page.evaluate(() => history.state))?.tab === 'schedule', 'back on the week');
+  });
+
   await test('a change on the board reaches Schedule; leaving and coming back keeps it', async () => {
     await page.evaluate(() => {
       const host = window.slipwaySchedule;

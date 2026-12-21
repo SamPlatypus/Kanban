@@ -41,7 +41,10 @@ function openBack() {
   backEntry = rec;
   rec.close = registerOverlay(() => {
     if (backEntry === rec) backEntry = null;
-    if (!rec.silent) frameBack();
+    if (rec.silent) return;
+    // Back used the entry up: Schedule asks again (pushBack) if something is still open after its handler runs.
+    wantsBack = false;
+    frameBack();
   });
 }
 function closeBack() {

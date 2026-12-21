@@ -129,7 +129,7 @@ data class Member(
             }
         }
 
-    fun hasSkills(required: Set<String>): Boolean = normalizedSkills().containsAll(required.map { it.lowercase().trim() })
+    fun hasSkills(required: Set<String>): Boolean = normalizedSkills().containsAll(Skills.normalize(required))
 
-    fun normalizedSkills(): Set<String> = skills.map { it.lowercase().trim() }.toSet()
+    fun normalizedSkills(): Set<String> = Skills.normalize(skills)
 }
