@@ -44,7 +44,7 @@ Pick one. Each install keeps its own data, so choose one and stay with it, or mo
    - **Or build it** yourself (see [Development](#development)).
 2. Open it on your phone and allow "Install unknown apps" for your browser or file manager when Android asks.
 
-The APK is under half a megabyte, the network map included. It needs Android 8.0 or newer with an up-to-date **Android System WebView** (Chrome 111+ engine; Play Store updates it automatically). It asks for no permissions except vibration for haptics, and makes no network requests.
+The APK is about 6 MB, almost all of it the Schedule view (the board and network map together are under half a megabyte). It needs Android 8.0 or newer with an up-to-date **Android System WebView** (Chrome 111+ engine, or 119+ for the Schedule view; Play Store updates it automatically). It asks for no permissions except vibration for haptics, and makes no network requests.
 
 Every build is signed with the same key, which is committed on purpose (see [Signing](#signing)). A newer APK therefore installs over the old one and **keeps your data**.
 
