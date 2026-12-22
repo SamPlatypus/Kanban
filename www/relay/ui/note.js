@@ -4,11 +4,12 @@
 import { h, icon, menuSheet, openPage, toast } from '../../js/ui.js';
 import { conflict, dataOf, edit, isDeleted } from '../core/records.js';
 import { removeNote, titleOf, undoRemoval, wholeText } from '../core/notes.js';
-import { appOf, banner, byline, nameOf, section, smallBtn, spaceMark } from './parts.js';
+import { appOf, banner, byline, namesOf, section, smallBtn, spaceMark } from './parts.js';
 import { showMarkdown } from './markdown.js';
 import { commentCard, commentField, older, ticker } from './thread.js';
 import { openCompare, openVersions } from './versions.js';
 import { handoffParts } from './handoff.js';
+import { suggested } from './suggestions.js';
 
 const pages = new Map(); // note id → its open page
 
@@ -49,12 +50,13 @@ export function openNote(rl, id, { over } = {}) {
     top.replaceChildren(...[
       typing ? banner('edit', 'You have changes here that are not saved.', smallBtn('Discard', () => { rl.store.setDraft(`note:${id}`, null); rl.redraw(); }), smallBtn('Continue', () => rl.write({ id }))) : null,
       conflict(r) ? banner('branch', `This ${as.name.toLowerCase()} was changed in two places. Both versions are kept.`, smallBtn('Choose', () => openCompare(rl, id))) : null,
+      suggested(rl, r),
       d.title ? h('h1', { class: 'rl-title' }, d.title) : null, // without one, the text starts with it
       h('p', { class: 'rl-by' }, byline(rl, r)),
       h('div', { class: 'chips rl-about' },
         as.chips?.(d),
         app ? h('button', { class: 'chip', disabled: app.missing, onclick: () => { if (over === app.id) page.close(); else rl.host.openApp(app.id); } }, app.emoji ? `${app.emoji} ` : null, app.name, app.missing ? ' (not on this board)' : null) : null,
-        d.to?.length ? h('span', { class: 'chip' }, icon('users', 'xs'), `To ${d.to.map(p => nameOf(rl, p)).join(', ')}`) : null,
+        d.to?.length ? h('span', { class: 'chip' }, icon('users', 'xs'), `To ${namesOf(rl, d.to)}`) : null,
         d.space ? h('span', { class: 'chip' }, rl.book.isPrivateSpace(d.space) ? null : icon('folder', 'xs'), spaceMark(rl, d)) : null,
         d.pinned ? h('span', { class: 'chip' }, icon('pin', 'xs'), 'Pinned') : null),
     ].filter(Boolean));
@@ -68,6 +70,7 @@ export function openNote(rl, id, { over } = {}) {
     const d = dataOf(note());
     const what = await menuSheet({ title: titleOf(d), items: [
       ...as.items(d),
+      { label: 'Share…', icon: 'upload', value: 'share' },
       { label: 'Save to memory…', icon: 'database', value: 'memory' },
       { label: d.pinned ? 'Unpin' : 'Pin to the top', icon: 'pin', value: 'pin' },
       { label: 'Mark as unread', icon: 'inbox', value: 'unread' },
@@ -77,6 +80,7 @@ export function openNote(rl, id, { over } = {}) {
     const r = note();
     if (!what || !r || isDeleted(r)) return;
     if (what === 'pin') rl.save([edit(r, { pinned: !dataOf(r).pinned }, rl.meta())]);
+    else if (what === 'share') rl.share({ note: id });
     else if (what === 'versions') openVersions(rl, id);
     else if (what === 'memory') rl.remember({ note: id, text: wholeText(d) });
     else if (what === 'unread') { page.close(); rl.save([], { unread: [id] }); } else if (what !== 'delete') as.act(what);

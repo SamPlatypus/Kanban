@@ -7,6 +7,8 @@ import { openEditor } from './editor.js';
 import { handOff, openHandoffEditor } from './handing.js';
 import { openEntry, openEntryEditor, openRivals, remember } from './memory.js';
 import { appPanel } from './panel.js';
+import { openShare } from './sharing.js';
+import { receive, takeIn } from './receiving.js';
 import { inbox } from '../core/notes.js';
 
 /**
@@ -37,8 +39,8 @@ export function relayUi(host) {
   const rl = {
     host, store,
     get book() { return store.book; },
-    /** Who wrote something and who put it in. Someone else's words were pasted by the owner. */
-    meta: (by = store.book.me) => ({ by, entered: store.book.me, how: store.book.isMe(by) ? 'typed' : 'pasted' }),
+    /** Who wrote something and who put it in. Someone else's words were pasted by the owner, unless it says how else they came. */
+    meta: (by = store.book.me, how = '') => ({ by, entered: store.book.me, how: how || (store.book.isMe(by) ? 'typed' : 'pasted') }),
     save: (records, more) => store.save({ records, ...more }),
     /** Keep something up to date; gone() says when to stop. */
     follow(part) { parts.add(part); return () => parts.delete(part); },
@@ -54,6 +56,7 @@ export function relayUi(host) {
     /** @param {{ recipient?: string, over?: string }} preset what the new handoff starts with */
     handOff: (preset) => handOff(rl, preset),
     remember: (what) => remember(rl, what),
+    share: (what, opts) => openShare(rl, what, opts),
     openRivals: (id) => openRivals(rl, id),
   };
   store.onChange(() => rl.redraw());
@@ -66,6 +69,10 @@ export function relayUi(host) {
     newNote: () => rl.write({ preset: { space: list.space() } }),
     /** Start a handoff about an app, from its card. */
     handOff(appId) { const { id, name } = host.app(appId); rl.handOff({ app: { id, name } }); },
+    /** A text shared into the app that names a handoff: attach it there. `shared` is { title, text }. */
+    receive: (shared, asIdea) => receive(rl, shared, asIdea),
+    /** A text shared into the app: keep all of it as a new note. */
+    takeIn: (shared) => takeIn(rl, shared),
     /** How many things need the owner. */
     count: () => rl.inbox().needs.length,
     /** The Relay panel of an app's page, for `el`; tell(text) gets its summary. */

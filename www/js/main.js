@@ -15,7 +15,7 @@ import { configure, quickAdd } from './actions.js';
 import { filter, isFiltering, matches, openFilterSheet, renderFilterBar, filterCount } from './filters.js';
 import { sampleState } from './seed.js';
 import { importBackup } from './io.js';
-import { startRelay, flushRelay, renderRelay, searchRelay, newRelayNote, handOffApp, relayCount, onRelayCount } from './relay.js';
+import { startRelay, flushRelay, renderRelay, searchRelay, newRelayNote, handOffApp, relayCount, onRelayCount, answerInRelay, keepInRelay } from './relay.js';
 import { initNetwork, renderNetwork, hideNetwork, focusMapSearch } from './network.js';
 import { initSchedule, renderSchedule, hideSchedule, leaveSchedule } from './schedule.js';
 
@@ -50,6 +50,7 @@ configure({
   closeDetail: (id) => closeDetail(id),
   refresh: () => renderNow(),
   handOff: (id) => handOffApp(id),
+  addToRelay: (shared, ready) => keepInRelay(shared, ready),
 });
 
 // ---------------- Theme ----------------
@@ -230,7 +231,7 @@ function renderOnboarding() {
     h('div', { class: 'choices' },
       choice('✨', 'Start my pipeline', 'Empty board with Idea → Build → Test → Market-Ready → Launched', () => finish(() => {
         renderNow();
-        if (pendingShare) { const [t, x] = pendingShare; pendingShare = null; receiveShare(t, x); } else setTimeout(() => quickAdd(), 250);
+        if (!replayShare()) setTimeout(() => quickAdd(), 250);
       })),
       choice('🧪', 'Explore a sample studio', '47 demo apps in every stage, linked on the network map — wipe it later in Settings', () => {
         const studio = name.value.trim();
@@ -238,8 +239,9 @@ function renderOnboarding() {
         if (studio) sample.settings.studioName = studio;
         sample.settings.goal.count = goal;
         setState(sample, 'replace');
+        replayShare();
       }),
-      choice('📦', 'Restore a backup', 'Import a Slipway .json backup file', () => finish(importBackup))),
+      choice('📦', 'Restore a backup', 'Import a Slipway .json backup file', () => finish(async () => { await importBackup(); replayShare(); }))),
   )));
 }
 
@@ -291,16 +293,26 @@ function handleLaunchParams() {
   if (p.toString()) history.replaceState(history.state, '', location.pathname);
   if (view && VIEWS[view]) navigate(view);
   if (action === 'new') setTimeout(() => quickAdd(), 300);
-  if (p.has('share') && (sharedTitle || sharedText)) receiveShare(sharedTitle, sharedText);
+  if (sharedTitle || sharedText) receiveShare(sharedTitle, sharedText); // `share` itself may be missing: a browser can put its own query in place of ours
 }
-let pendingShare = null;
-/** Called by the Android wrapper when text is shared into the app. */
+let pendingShare = null; // what was shared before the board was set up
+function replayShare() {
+  if (!pendingShare) return false;
+  const [title, text] = pendingShare;
+  pendingShare = null;
+  receiveShare(title, text);
+  return true;
+}
+/** Text shared into the app: the answer to a handoff goes to Relay, anything else is a new app idea. */
 function receiveShare(title, text) {
   if (!getState()?.meta.onboarded) { pendingShare = [title, text]; return; }
+  const shared = { title, text };
   const name = (title || text.split('\n')[0] || '').slice(0, 80);
   const pitch = title ? text : text.split('\n').slice(1).join(' ');
-  setTimeout(() => { closeAllOverlays(); quickAdd({ name, tagline: pitch.slice(0, 140) }); }, 300);
+  const asIdea = () => { closeAllOverlays(); quickAdd({ name, tagline: pitch.slice(0, 140), shared }); };
+  setTimeout(async () => { if (!await answerInRelay(shared, { ready: () => { closeAllOverlays(); navigate('relay'); }, asIdea })) asIdea(); }, 300);
 }
+/** Called by the Android wrapper when text is shared while the app is open. */
 window.slipwayReceiveShare = (title, text) => receiveShare(title || '', text || '');
 
 // ---------------- Boot ----------------

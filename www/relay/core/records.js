@@ -74,6 +74,7 @@ const CLEAN = {
     if (!isId(d.note)) throw new RelayError('A comment without a note.');
     const kind = oneOf(d.kind ?? 'comment', COMMENT_KINDS, 'kind of comment');
     const out = { note: d.note, kind, body: text(d.body, LIMITS.body, 'comment') };
+    if (kind === 'reply' && d.asked) out.asked = ref(d.asked, 'version'); // what of someone else's handoff it answers
     if (kind === 'sent') Object.assign(out, { via: line(d.via, 20, 'way out'), to: ref(d.to, 'recipient'), ask: text(d.ask, LIMITS.part, 'follow-up'), after: Number.isInteger(d.after) && d.after > 0 ? d.after : 0 });
     return out;
   },

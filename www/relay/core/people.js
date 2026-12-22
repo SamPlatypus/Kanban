@@ -6,6 +6,8 @@
 //
 //   { id, name, kind: 'human'|'agent', role, skills, aliases: [id…],
 //     was: [name…],     // former names, so that undoing a rename finds the same person
+//     email,            // where the owner writes to them; never leaves this phone
+//     signs,            // the owner only: the name others see in a packet, when it is not `name`
 //     gone: true,       // no longer on the board; kept because their notes are
 //     guest: true }     // known from a packet, not from the board
 import { isId, isObj, line, sameName, uid } from './util.js';
@@ -34,10 +36,22 @@ export function person(raw) {
     aliases: Array.isArray(raw.aliases) ? [...new Set(raw.aliases.filter(x => isId(x) && x !== raw.id))] : [],
   };
   if (Array.isArray(raw.was) && raw.was.length) p.was = raw.was.map(tidy);
+  if (isEmail(raw.email)) p.email = raw.email;
+  if (tidy(raw.signs)) p.signs = tidy(raw.signs).slice(0, LIMITS.name);
   if (raw.gone) p.gone = true;
   if (raw.guest) p.guest = true;
   return p;
 }
+
+/** Good enough to write to: one address, with nothing in it that would mean something else in a mailto link. */
+export const isEmail = (x) => typeof x === 'string' && x.length <= 254 && /^[^\s@,;:<>()"?&]+@[^\s@,;:<>()"?&]+$/.test(x);
+/** What the owner calls themselves to others, or ''. On the board they start as "You". */
+export function signature(book) {
+  const p = book.person(book.me);
+  return p.signs || (sameName(p.name, 'You') ? '' : p.name);
+}
+/** The list with something about one person changed. */
+export const changePerson = (people, id, patch) => people.map(p => (p.id === id ? person({ ...p, ...patch }) : p));
 
 const without = (p, ...keys) => Object.fromEntries(Object.entries(p).filter(([k]) => !keys.includes(k)));
 const samePerson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -85,6 +99,7 @@ export function renamePerson(people, before, after, me) {
   const [keep, drop] = p.id === me ? [p, other] : [other, p];
   const joined = { ...without(keep, 'gone'), name, aliases: [...new Set([...keep.aliases, drop.id, ...drop.aliases])], was: formerNames({ ...keep, was: [...(keep.was || []), ...(drop.was || []), drop.name] }, name) };
   if (!joined.was.length) delete joined.was;
+  if (!joined.email && drop.email) joined.email = drop.email;
   return people.filter(x => x !== drop).map(x => (x === keep ? joined : x));
 }
 
@@ -107,6 +122,8 @@ export function authorLine(version, find, me) {
   const by = find(version.by), entered = find(version.entered);
   const name = (p) => (p?.id === me ? 'you' : p?.name || 'someone');
   const author = by?.id === me ? 'You' : name(by);
+  // Shared in from another app, and nobody said who wrote it.
+  if (version.how === 'shared' && (version.by === version.entered || (by && by === entered))) return `Shared in by ${name(entered)}`;
   if (version.by === version.entered || (by && by === entered)) return author === 'someone' ? 'Someone' : author;
   return `${author === 'someone' ? 'Someone' : author}, ${version.how === 'pasted' ? 'pasted' : version.how === 'shared' ? 'shared in' : 'added'} by ${name(entered)}`;
 }

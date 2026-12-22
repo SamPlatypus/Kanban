@@ -8,6 +8,9 @@ import { author, banner, byName, count, noteRow, section, smallBtn } from './par
 import { activeMemory } from '../core/memory.js';
 import { memoryRow, openMemory, openRivals } from './memory.js';
 import { editSpace, spacesSheet } from './spaces.js';
+import { suggestions } from '../core/merge.js';
+import { openSuggestion } from './suggestions.js';
+import { packetsMenu } from './packets.js';
 import { openCompare } from './versions.js';
 
 const FIRST = 16, PAGE = 40; // rows drawn at first, and how many more each time as the owner scrolls
@@ -40,7 +43,8 @@ export function listView(rl) {
   const row = (x) => {
     const { type, id } = x.record;
     if (type !== 'space' && type !== 'memory') return noteRow(rl, x, { onclick: () => rl.openNote(id) });
-    // Here only because there is something to choose.
+    // Here only because there is something to choose, or somebody suggests something.
+    if (x.why[0] === 'suggested') return type === 'space' ? noteRow(rl, x, { onclick: () => openSuggestion(rl, id) }) : memoryRow(rl, x.record, { offer: suggestions(x.record)[0] });
     const choose = () => (conflict(x.record) ? openCompare(rl, id) : openRivals(rl, id));
     return type === 'space' ? noteRow(rl, x, { onclick: choose }) : memoryRow(rl, x.record, { onclick: choose, rival: !conflict(x.record) });
   };
@@ -65,12 +69,13 @@ export function listView(rl) {
       list.length ? h('button', { class: 'chip', onclick: () => spacesSheet(rl) }, icon('edit', 'xs'), 'Spaces')
         : h('button', { class: 'chip', onclick: () => editSpace(rl) }, icon('plus', 'xs'), 'New space'));
   }
-  /** The two things that are not notes: starting a handoff, and the memory. */
+  /** What is not a note: starting a handoff, the memory, and packets from and for others. */
   function quick() {
     const n = activeMemory(rl.book).length;
     return h('div', { class: 'rl-quick' },
       h('button', { class: 'btn small', onclick: () => rl.handOff({ space: space || '' }) }, icon('share', 'sm'), 'Hand off…'),
-      h('button', { class: 'btn small', onclick: () => openMemory(rl) }, icon('database', 'sm'), 'Memory', n ? h('span', { class: 'n' }, n) : null));
+      h('button', { class: 'btn small', onclick: () => openMemory(rl) }, icon('database', 'sm'), 'Memory', n ? h('span', { class: 'n' }, n) : null),
+      h('button', { class: 'btn small', onclick: () => packetsMenu(rl, space) }, icon('archive', 'sm'), 'Packets'));
   }
   /** What was typed for something new and not saved. */
   function drafts() {

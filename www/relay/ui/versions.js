@@ -44,13 +44,15 @@ function openVersion(rl, id, v) {
   });
 }
 
-/** What the sides of a conflict differ in, besides the text. */
-function facts(rl, d) {
+/** The text to compare: a handoff's parts are called by their names. */
+export const textOf = (d) => (d.status ? wholeText(d).replace(/^## (?=(?:Goal|Done so far|What is needed)$)/gm, '') : wholeText(d));
+/** What two versions can differ in, besides the text. */
+export function factsOf(rl, d) {
   return {
     Title: d.title, Name: d.name, Private: d.private === undefined ? undefined : d.private ? 'Yes' : 'No',
-    App: d.app === undefined ? undefined : appOf(rl, d.app)?.name || 'None', Space: d.space === undefined ? undefined : rl.book.spaceName(d.space),
+    App: d.app === undefined || d.scope ? undefined : appOf(rl, d.app)?.name || 'None', Space: d.space === undefined || d.scope ? undefined : rl.book.spaceName(d.space),
     To: d.to ? d.to.map(p => nameOf(rl, p)).join(', ') || 'No one' : d.recipient === undefined ? undefined : d.recipient ? nameOf(rl, d.recipient) : 'No one',
-    Status: d.status, Kind: d.scope && d.kind, 'Applies to': d.scope && { studio: 'whole studio', space: 'a space', app: 'an app' }[d.scope], Pinned: d.pinned === undefined ? undefined : d.pinned ? 'Yes' : 'No',
+    Status: d.status, Kind: d.scope && d.kind, 'Applies to': d.scope && { studio: 'whole studio', space: rl.book.spaceName(d.space), app: appOf(rl, d.app)?.name }[d.scope], Pinned: d.pinned === undefined ? undefined : d.pinned ? 'Yes' : 'No',
   };
 }
 /** Both sides of something that was changed in two places. */
@@ -59,20 +61,19 @@ export function openCompare(rl, id) {
   const page = pageFor(rl, 'Two versions', () => {
     const r = rl.book.get(id), sides = r && conflict(r);
     if (!sides) return null;
-    const alive = sides.filter(s => !s.deleted), all = alive.map(s => facts(rl, s.data));
+    const alive = sides.filter(s => !s.deleted), all = alive.map(s => factsOf(rl, s.data));
     const differ = Object.keys(all[0]).filter(k => all.some(f => f[k] !== all[0][k]));
-    const says = (d) => (d.status ? wholeText(d).replace(/^## (?=(?:Goal|Done so far|What is needed)$)/gm, '') : wholeText(d)); // a handoff's parts by their names
-    const texts = r.type === 'space' ? [] : alive.map(s => says(s.data)), textsDiffer = new Set(texts).size > 1;
+    const texts = r.type === 'space' ? [] : alive.map(s => textOf(s.data)), textsDiffer = new Set(texts).size > 1;
     return [
       h('p', { class: 'muted' }, `Changed in two places before they were brought together. Choose one${r.type === 'space' ? '.' : '; the other stays under Earlier versions.'}`),
       ...sides.map((s) => {
-        const f = !s.deleted && facts(rl, s.data);
+        const f = !s.deleted && factsOf(rl, s.data);
         return h('section', { class: 'panel rl-side' },
           h('div', { class: 'head' }, h('p', { class: 'rl-by' }, `${s.deleted ? 'Deleted by ' : ''}${author(rl, s).replace(/^You/, s.deleted ? 'you' : 'You')} · ${rl.host.date(s.at)}`),
             s.deleted ? smallBtn('Delete it', () => done(rl.book.removal(rl.book.get(id), rl.meta()), 'Deleted'), 'danger')
               : smallBtn('Keep this one', () => done(attempt(() => resolve(rl.book.get(id), s.data, rl.meta())), 'Kept that version'))),
           f && differ.length ? h('p', { class: 'rl-facts' }, differ.map(k => h('span', null, `${k}: `, h('b', null, f[k] || '—')))) : null,
-          f && textsDiffer ? h('div', { class: 'rl-lines' }, ownLines(says(s.data), texts.filter(t => t !== says(s.data))).map(l => h('div', l.own ? { class: 'own' } : null, l.s || ' '))) : null,
+          f && textsDiffer ? h('div', { class: 'rl-lines' }, ownLines(textOf(s.data), texts.filter(t => t !== textOf(s.data))).map(l => h('div', l.own ? { class: 'own' } : null, l.s || ' '))) : null,
           f && !textsDiffer && texts.length ? h('p', { class: 'muted rl-facts' }, 'The text is the same.') : null);
       }),
       textsDiffer ? h('div', { class: 'rl-choose' }, h('button', { class: 'btn', onclick: () => done(attempt(() => resolve(rl.book.get(id), joined(sides), rl.meta())), 'Both texts are below each other now. Edit to tidy up.') }, 'Keep both texts')) : null,

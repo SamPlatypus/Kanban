@@ -15,8 +15,8 @@
 // it would change, and the caller saves the plan.
 import { cleanRecord, conflict, current, dataOf, edit, heads, isDeleted, isProposed, stub } from './records.js';
 import { mergeAs } from './merge.js';
-import { cleanPacketPerson, person, stricter, verdictFor } from './people.js';
-import { isId, isObj, RelayError, sameName } from './util.js';
+import { cleanPacketPerson, person, signature, stricter, verdictFor } from './people.js';
+import { isId, isObj, RelayError, sameData, sameName } from './util.js';
 
 export const FORMAT = 'slipway-relay';
 export const VERSION = 1;
@@ -73,7 +73,7 @@ export function buildPacket(book, ids, { at = Date.now() } = {}) {
   for (const id of new Set(ids)) take(book.get(id));
 
   const people = new Map();
-  const mention = (id) => { const p = id && book.person(id); if (p) people.set(p.id, { id: p.id, name: p.name, kind: p.kind, aliases: p.aliases }); };
+  const mention = (id) => { const p = id && book.person(id); if (p) people.set(p.id, { id: p.id, name: p.id === book.me ? signature(book) || p.name : p.name, kind: p.kind, aliases: p.aliases }); };
   mention(book.me);
   for (const r of records.values()) {
     mention(r.created.by); mention(r.created.entered);
@@ -133,24 +133,26 @@ export function readPacket(text) {
  * agent's becomes a suggestion, and an observer's is refused. New notes and
  * comments change nothing that is there, so they are added; a new memory
  * entry would speak in every brief, so from a reviewer or agent it is a
- * suggestion too. Only the owner's own packet changes a space.
+ * suggestion too. Only the owner's own packet changes a space. Where a handoff
+ * stands is for the one who made it to say, so that alone always comes through.
  *
  * @param {import('./book.js').Book} book
  * @param {object} packet  from readPacket
- * @param {{ sender?: string, same?: Record<string, string>, at?: number }} [opts]
+ * @param {{ sender?: string, newcomer?: string, same?: Record<string, string>, at?: number }} [opts]
  *   sender: the person here who sent it; the owner's own id for their other phone. Needed the first time.
+ *   newcomer: instead of `sender`, the name of someone who is not known here yet.
  *   same: packet person id → the person here, where the owner said who is who.
  * @returns {{ ok: false, needsSender: true, name: string, guess: string|null }
  *   | { ok: true, sender: string, people: object[], records: object[], touched: string[],
  *       added: string[], updated: string[], conflicts: string[], suggested: string[], refused: number }}
  *   people: the whole list if it changed, else []. touched: notes with something new from someone else.
  */
-export function planImport(book, packet, { sender, same = {}, at = Date.now() } = {}) {
+export function planImport(book, packet, { sender, newcomer, same = {}, at = Date.now() } = {}) {
   const from = packet.people.find(p => p.id === packet.from);
-  const senderId = book.person(sender ?? packet.from)?.id;
+  const senderId = book.person(sender ?? packet.from)?.id ?? (newcomer && packet.from);
   if (!senderId) return { ok: false, needsSender: true, name: from.name, guess: book.people.find(p => p.id !== book.me && sameName(p.name, from.name))?.id ?? null };
 
-  const { people, find } = joinPeople(book, packet, senderId, same);
+  const { people, find } = joinPeople(book, packet, senderId, same, { newcomer });
   const role = (id) => (id === book.me ? 'owner' : find(id)?.role ?? 'reviewer');
   const mine = senderId === book.me;
   const verdict = (v) => {
@@ -171,6 +173,7 @@ export function planImport(book, packet, { sender, same = {}, at = Date.now() } 
     const r = mergeAs(ours, theirs, (v) => {
       const does = verdict(v);
       if (mine || does === 'refuse') return does;
+      if (ours && [ours.created.by, v.by].every(id => find(id)?.id === senderId) && onlyStatus(ours, v)) return 'apply';
       if (theirs.type === 'space') return ours ? 'suggest' : 'apply';
       return ours || theirs.type === 'memory' ? does : 'apply';
     });
@@ -195,12 +198,45 @@ export function planImport(book, packet, { sender, same = {}, at = Date.now() } 
   return plan;
 }
 
+/** Whether a version says something new about where a handoff stands, and nothing else. */
+const onlyStatus = (ours, v) => ours.type === 'handoff' && !v.deleted && !!current(ours) && sameData({ ...dataOf(ours), status: '' }, { ...v.data, status: '' });
+
+/**
+ * The people a packet is addressed to, if one of them may be the owner and only
+ * they can tell: nobody here is known by these ids yet, and the owner has not
+ * signed with one of the names. On the board the owner is just "You".
+ * @returns {{ id: string, name: string }[]}
+ */
+export function maybeMe(book, packet) {
+  const to = new Set(packet.records.flatMap(r => heads(r).flatMap(h => [h.data.recipient, ...(Array.isArray(h.data.to) ? h.data.to : [])])).filter(Boolean));
+  const known = (q) => [q.id, ...q.aliases].map(id => book.person(id)).find(Boolean), mine = signature(book);
+  const list = packet.people.filter(q => to.has(q.id) && q.id !== packet.from && q.kind === 'human' && !sameName(q.name, 'You'));
+  return list.some(q => known(q)?.id === book.me || (mine && sameName(q.name, mine))) ? [] : list.filter(q => !known(q)).map(({ id, name }) => ({ id, name }));
+}
+
+/**
+ * What an import does, counted for the question before it: { note, comment,
+ * memory, space } each with how many are new, changed and deleted.
+ */
+export function countPlan(plan) {
+  const out = {};
+  const byId = new Map(plan.records.map(r => [r.id, r]));
+  const add = (id, what) => {
+    const r = byId.get(id), type = r.type === 'handoff' ? 'note' : r.type;
+    out[type] ||= { added: 0, updated: 0, deleted: 0 };
+    out[type][isDeleted(r) ? 'deleted' : what]++;
+  };
+  plan.added.forEach(id => add(id, 'added'));
+  plan.updated.forEach(id => add(id, 'updated'));
+  return out;
+}
+
 /**
  * Work out who in the packet is who here: by id, by what the owner said, then
  * by name. The rest are added as guests with a cautious role, or with all that
  * is known about them when the list is `full` (the owner's own backup).
  */
-export function joinPeople(book, packet, senderId, same, { full = false } = {}) {
+export function joinPeople(book, packet, senderId, same, { full = false, newcomer = '' } = {}) {
   const people = book.people.map(p => ({ ...p, aliases: [...p.aliases] }));
   const byId = new Map(people.map(p => [p.id, p]));
   const known = new Map(people.flatMap(p => [[p.id, p], ...p.aliases.map(a => [a, p])]));
@@ -209,10 +245,12 @@ export function joinPeople(book, packet, senderId, same, { full = false } = {}) 
   for (const q of packet.people) {
     const named = Object.hasOwn(same, q.id) ? byId.get(same[q.id]) : null;
     let p = q.id === packet.from ? byId.get(senderId) : known.get(q.id) || q.aliases.map(a => known.get(a)).find(Boolean) || named;
+    const isNew = !p && q.id === packet.from && newcomer; // also when somebody here has the same name
     // Everyone's own name starts as "You", so that name says nothing.
-    if (!p && !sameName(q.name, 'You')) p = people.find(x => !x.gone && x.kind === q.kind && sameName(x.name, q.name)) || people.find(x => x.kind === q.kind && sameName(x.name, q.name));
+    const called = (x) => x.kind === q.kind && (sameName(x.name, q.name) || (!!x.signs && sameName(x.signs, q.name)));
+    if (!p && !isNew && !sameName(q.name, 'You')) p = people.find(x => !x.gone && called(x)) || people.find(called);
     if (!p) {
-      p = person(full ? { ...q, aliases: [] } : { id: q.id, name: q.name, kind: q.kind, guest: true });
+      p = person(full ? { ...q, aliases: [] } : { id: q.id, name: isNew || q.name, kind: q.kind, guest: true });
       people.push(p); byId.set(p.id, p); known.set(p.id, p); changed = true;
     }
     for (const id of [q.id, ...q.aliases]) if (isId(id)) link(p, id);

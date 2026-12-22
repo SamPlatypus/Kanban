@@ -37,8 +37,9 @@ export async function exportBackup() {
   else toast("Backup saved, but without Relay: its notes can't be opened right now", { duration: 8000 });
 }
 
-export function pickFile(accept = '.json,application/json') {
-  return new Promise((resolve) => {
+/** The text of a file the owner picks, at most `max` bytes of it; null if none. */
+export function pickFile(accept = '.json,application/json', max = Infinity) {
+  return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file'; input.accept = accept;
     input.style.display = 'none';
@@ -46,8 +47,9 @@ export function pickFile(accept = '.json,application/json') {
       const f = input.files?.[0];
       input.remove();
       if (!f) return resolve(null);
-      resolve(await f.text());
+      try { resolve(await f.slice(0, Math.min(max, f.size)).text()); } catch (e) { reject(e); }
     });
+    input.addEventListener('cancel', () => { input.remove(); resolve(null); });
     document.body.append(input);
     input.click();
   });
@@ -58,6 +60,7 @@ export async function importBackup() {
   if (!text) return;
   let data;
   try { data = JSON.parse(text); } catch { toast('That file is not valid JSON'); return; }
+  if (data?.format === 'slipway-relay') { toast('This is a packet for Relay. Import it there, under Packets.', { duration: 8000 }); return; }
   if (!data || !Array.isArray(data.apps)) { toast('Not a Slipway backup (no apps found)'); return; }
   // Relay keeps its own data: its part must not end up in the board's state.
   const { relay: relayData, ...boardData } = data;

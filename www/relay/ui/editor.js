@@ -21,7 +21,7 @@ const TOOLS = [
 export function openEditor(rl, { id = null, key = id ? `note:${id}` : `note-${uid()}`, preset = {} } = {}) {
   const from = id ? current(rl.book.get(id)) : null;
   const { title, body, space, app, to } = from?.data || { title: '', body: '', space: '', app: null, to: [], ...preset };
-  const { d, keep, done: clear, left } = draftOf(rl, key, { title, body, space, app, to, by: rl.book.me, base: from?.v || '' });
+  const { d, keep, done: clear, left } = draftOf(rl, key, { title, body, space, app, to, by: rl.book.me, base: from?.v || '', how: '' }); // how: when the text was not typed here
   const page = openPage({
     title: id ? 'Edit note' : 'New note', className: 'rl-page rl-editor', onClose: left,
     actions: [h('button', { class: 'btn primary small', onclick: () => save() }, 'Save')],
@@ -40,7 +40,7 @@ export function openEditor(rl, { id = null, key = id ? `note:${id}` : `note-${ui
 
   function save() {
     if (!d.title.trim() && !d.body.trim()) { toast('Write something first'); field.focus(); return; }
-    const done = attempt(() => saveNote(rl.book, id, { title: d.title, body: d.body, space: d.space, app: d.app, to: d.to }, rl.meta(d.by), d.base));
+    const done = attempt(() => saveNote(rl.book, id, { title: d.title, body: d.body, space: d.space, app: d.app, to: d.to }, rl.meta(d.by, d.how), d.base));
     if (!done) return;
     clear();
     page.close();

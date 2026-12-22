@@ -44,7 +44,8 @@
 .rl-add { margin-top: 10px; }
 
 /* ---------- A handoff ---------- */
-.rl-quick { display: flex; gap: 8px; margin: 10px 0 2px; }
+.rl-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+.rl-quick .btn { padding: 0 10px; }
 .rl-quick .n { color: var(--text-3); font-weight: 600; }
 .rl-status { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; margin: 14px 0 6px; }
 .rl-status p { margin: 3px 0 0; font-size: 14px; color: var(--text-2); }
@@ -117,20 +118,33 @@ input.rl-title { border: 0; background: none; outline: none; padding: 6px 2px; m
 .rl-form .field { margin-top: 14px; }
 .rl-form .textarea { min-height: 72px; overflow: hidden; resize: none; }
 .rl-next { margin-top: 18px; }
-.rl-next .hint, .rl-brief .hint { font-size: 12.5px; color: var(--text-3); margin: 8px 0 0; }
+.rl-next .hint, .rl-brief .hint, .rl-share .hint { font-size: 12.5px; color: var(--text-3); margin: 8px 0 0; }
 .rl-brief .page-body { overflow-y: auto; padding-bottom: calc(14px + var(--safe-bottom)); }
 .rl-brief .page-body > * { flex: none; }
 .rl-brief .rl-ask { margin-bottom: 12px; }
 .rl-brief .rl-ask .seg { margin-top: 8px; }
 .rl-brief textarea.rl-exact { flex: 1 0 220px; resize: none; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
-.rl-brief .rl-ways { margin-top: 10px; gap: 10px; }
-.rl-brief .rl-ways .btn { flex: 1; }
 
-/* ---------- Versions ---------- */
+/* ---------- Sharing ---------- */
+.rl-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 10px; }
+.rl-share .seg { margin-bottom: 10px; }
+.rl-share .msg { margin: 4px 0 12px; }
+.rl-share pre.rl-exact { max-height: 46vh; overflow-y: auto; margin: 4px 0 0; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.rl-share .field { margin-top: 16px; }
+.rl-with { min-height: 48px; }
+.rl-inside ul { list-style: none; margin: 0; padding: 0 14px 12px; }
+.rl-inside li { display: flex; gap: 8px; padding: 5px 0; font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
+.rl-inside li .icon, .rl-inside li svg { flex: none; }
+.rl-inside li > :last-child { min-width: 0; }
+
+/* ---------- Versions and suggestions ---------- */
 .rl-choose { margin: 14px 0; }
 .rl-side { padding: 10px 14px 14px; }
 .rl-side .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .rl-side .head .rl-by { flex: 1; }
 .rl-facts { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0 0 8px; font-size: 13.5px; color: var(--text-2); }
 .rl-lines { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); max-height: 45vh; overflow-y: auto; }
+.rl-side h3 { font-size: 13px; font-weight: 650; color: var(--text-3); margin: 0 0 6px; }
+.rl-choose.row { flex-wrap: wrap; gap: 10px; }
+.rl-lines.gone .own { background: var(--surface-3); color: var(--text-2); }
 .rl-lines .own { background: var(--warn-soft); color: var(--text); margin: 0 -14px; padding: 0 14px; }

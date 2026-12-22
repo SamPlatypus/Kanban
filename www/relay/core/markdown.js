@@ -50,11 +50,11 @@ export function setTask(src, line, done) {
   return lines.join('\n');
 }
 
-/** The text without its Markdown, for previews and plain-text shares. */
-export function plainText(src, max = Infinity) {
+/** The text without its Markdown, for previews and plain-text shares. `links` keeps where a link goes, behind its words. */
+export function plainText(src, max = Infinity, { links = false } = {}) {
   let out = '';
   const put = (s) => { if (out.length < max) out += s; };
-  const inl = (kids) => { for (const k of kids) { if (k.t === 'text' || k.t === 'code') put(k.s); else if (k.t === 'br') put('\n'); else inl(k.kids); } };
+  const inl = (kids) => { for (const k of kids) { if (k.t === 'text' || k.t === 'code') put(k.s); else if (k.t === 'br') put('\n'); else { const from = out.length; inl(k.kids); if (links && k.t === 'link' && !k.href.includes(out.slice(from).trim() || ' ')) put(` (${k.href})`); } } };
   const blk = (list, pad) => {
     for (const b of list) {
       if (out.length >= max) return;

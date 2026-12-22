@@ -40,7 +40,7 @@ export async function phone({ init, sample = true, before, route, size } = {}) {
 export const inRelay = (page, fn, arg) => page.evaluate(async ([src, arg]) => {
   const host = await import('/js/relay.js');
   await host.relayReady();
-  const core = Object.assign({}, ...await Promise.all(['records', 'merge', 'people', 'handoff', 'memory', 'backup'].map(f => import(`/relay/core/${f}.js`))));
+  const core = Object.assign({}, ...await Promise.all(['records', 'merge', 'people', 'handoff', 'memory', 'notes', 'backup', 'packet'].map(f => import(`/relay/core/${f}.js`))));
   const { relay } = host;
   const kit = {
     ...core, host, relay, me: relay.book && { by: relay.book.me },
@@ -98,6 +98,22 @@ export async function eraseAll(page) {
   await page.click('.sheet.in .btn.danger');
   return said;
 }
+/** Android's bridge. What leaves by it is remembered in `shared`, `mailed` and `saved`. */
+export const native = () => {
+  Object.assign(window, { shared: [], mailed: [], saved: [] });
+  window.SlipwayNative = {
+    share: (title, text) => { window.shared.push({ title, text }); }, email: (to, subject, body) => { window.mailed.push({ to, subject, body }); },
+    saveFile: (name, type, text) => { window.saved.push({ name, type, text }); }, vibrate() {}, setTheme() {}, version: () => '1.3.0',
+  };
+};
+export const top = (page) => page.locator('.page.in').last();
+export const sheet = (page) => page.locator('.sheet.in').last();
+export const press = (page, name) => sheet(page).locator(`.btn:text-is("${name}"), .menu button:has-text("${name}"), .chip:text-is("${name}")`).first().click();
+export const settled = (page) => page.waitForTimeout(330); // a page or a sheet has slid in or out
+export const back = async (page) => { await page.goBack(); await settled(page); };
+export const openRelay = async (page) => { await page.click('#viewToggle [data-view="relay"]'); await page.waitForSelector('.rl-quick'); };
+/** Open a note or a handoff from Relay's list. */
+export const show = async (page, id) => { await page.click(`.rl-row[data-id="${id}"]`); await page.waitForSelector('.page.in .rl-by'); await settled(page); };
 export const noErrors = (p) => same(p.errors, [], 'console errors');
 
 /** Run the tests, or those whose name contains the command line's argument. */

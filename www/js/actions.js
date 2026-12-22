@@ -7,7 +7,7 @@ import {
   ymd, dueInfo, assignees, joinAssignees, emptyVerification, fmtDate, DAY,
 } from './model.js';
 
-let hooks = { openDetail: () => {}, handOff: () => {} };
+let hooks = { openDetail: () => {}, handOff: () => {}, addToRelay: () => {} };
 export function configure(h2) { hooks = { ...hooks, ...h2 }; }
 export const openDetail = (id, opts) => hooks.openDetail(id, opts);
 
@@ -327,7 +327,8 @@ export function assignSheet(ids, { onDone } = {}) {
 }
 
 // ---------------- Quick add ----------------
-export function quickAdd({ stage, name: preName = '', tagline: preTag = '' } = {}) {
+/** `shared` is a text from another app, { title, text }: more of it than fits here can go to Relay instead. */
+export function quickAdd({ stage, name: preName = '', tagline: preTag = '', shared } = {}) {
   const s = getState();
   let stageId = stage || s.stages[0].id;
   let priority = 3;
@@ -353,6 +354,9 @@ export function quickAdd({ stage, name: preName = '', tagline: preTag = '' } = {
   const sheet = openSheet({
     title: 'New app',
     body: h('div', null,
+      shared ? h('div', { class: 'field' },
+        h('button', { class: 'btn tonal block', onclick: () => hooks.addToRelay(shared, () => sheet.close()) }, icon('inbox', 'sm'), 'Add to Relay'),
+        h('div', { class: 'hint' }, 'Not an app? Keep the whole text as a note instead.')) : null,
       h('div', { class: 'field' }, name),
       h('div', { class: 'field' }, tagline),
       h('div', { class: 'field' }, h('div', { class: 'field-label' }, 'Stage'), stageChips),

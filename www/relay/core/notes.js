@@ -1,7 +1,8 @@
 // What the screens show of a note, and changes that touch more than one record.
 import { conflict, create, current, dataOf, edit, history, isDeleted, restore } from './records.js';
-import { mergeRecord } from './merge.js';
+import { mergeRecord, suggestions } from './merge.js';
 import { plainText } from './markdown.js';
+import { asksMe, isForMe, isMine } from './handoff.js';
 import { memoryIn, rivals } from './memory.js';
 import { RelayError } from './util.js';
 
@@ -14,8 +15,8 @@ const mainText = (d) => d.body || d.need || d.goal || d.done || d.text || ''; //
 /** All that a note, handoff, comment or memory entry says, as one text. */
 export const wholeText = (d) => d.body ?? d.text ?? PARTS.filter(([k]) => d[k]?.trim()).map(([k, name]) => `## ${name}\n${d[k].trim()}`).join('\n\n');
 
-/** A note's title, or the start of its text when it has none. */
-export const titleOf = (d) => d.title || cut(oneLine(plainText(mainText(d), 300).trim().split('\n')[0]), 80) || 'Untitled';
+/** A note's title, or the start of its text when it has none. A space has a name. */
+export const titleOf = (d) => d.title || d.name || cut(oneLine(plainText(mainText(d), 300).trim().split('\n')[0]), 80) || 'Untitled';
 /** The start of its text on one line, without what already serves as the title. */
 export function previewOf(d, max = 160) {
   const lines = plainText(mainText(d), max * 2).trim().split('\n');
@@ -27,26 +28,29 @@ export function previewOf(d, max = 160) {
 export const shownSpace = (book, d) => (d.space && dataOf(book.get(d.space) || { versions: [] }) ? d.space : '');
 
 function item(book, r, unread) {
-  let at = current(r).at, comments = 0, split = !!conflict(r);
+  let at = current(r).at, comments = 0, split = !!conflict(r), offers = suggestions(r).length;
   for (const c of book.commentsOf(r.id)) {
     const d = dataOf(c);
     if (!d) continue;
     at = Math.max(at, c.created.at);
     if (d.kind !== 'sent') comments++;
     split ||= !!conflict(c);
+    offers += suggestions(c).length;
   }
   const data = dataOf(r), why = [];
-  if (data.status === 'review') why.push('review');
+  if (r.type === 'handoff' && (asksMe(book, r) || (data.status === 'review' && isMine(book, r)))) why.push('review');
   if (split) why.push('conflict');
+  if (offers) why.push('suggested');
   if (unread.has(r.id)) why.push('unread');
   return { record: r, data, at, comments, why };
 }
 const latest = (a, b) => b.at - a.at;
 /**
- * The Relay view, in its order: what needs the owner (a reply to review, two
- * versions to choose from, something unread), what waits on others, the rest.
- * Memory is listed only where it needs a choice: two versions of an entry, or
- * two entries that took the place of the same one.
+ * The Relay view, in its order: what needs the owner (a reply to review, a
+ * handoff to answer, two versions to choose from, a suggested change, something
+ * unread), what waits on others, the rest. Memory is listed only where it needs
+ * a choice: two versions of an entry, two entries that took the place of the
+ * same one, or an entry somebody suggests.
  * @param {{ unread?: Set<string>, space?: string|null }} [opts] space: only this one
  * @returns {{ needs: object[], waiting: object[], rest: object[] }} of { record, data, at, comments, why }
  */
@@ -55,13 +59,17 @@ export function inbox(book, { unread = new Set(), space = null } = {}) {
   for (const r of book.live('note', 'handoff')) {
     if (space !== null && shownSpace(book, dataOf(r)) !== space) continue;
     const x = item(book, r, unread);
-    out[x.why.length ? 'needs' : x.data.status === 'waiting' ? 'waiting' : 'rest'].push(x);
+    out[x.why.length ? 'needs' : x.data.status === 'waiting' && (isMine(book, r) || isForMe(book, r)) ? 'waiting' : 'rest'].push(x);
   }
   if (space === null) {
     const choose = (r) => out.needs.push({ record: r, data: dataOf(r), at: current(r).at, comments: 0, why: ['conflict'] });
     const split = book.live('space', 'memory').filter(conflict);
     split.forEach(choose);
     for (const [first] of rivals(book)) if (!split.includes(first)) choose(first);
+    for (const r of book.all('space', 'memory')) {
+      const [offer] = suggestions(r);
+      if (offer && !split.includes(r) && !isDeleted(r)) out.needs.push({ record: r, data: dataOf(r) || offer.data, at: offer.at, comments: 0, why: ['suggested'] });
+    }
   }
   out.needs.sort(latest); out.waiting.sort(latest);
   out.rest.sort((a, b) => (b.data.pinned === true) - (a.data.pinned === true) || latest(a, b));

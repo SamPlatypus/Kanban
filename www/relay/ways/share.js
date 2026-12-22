@@ -3,7 +3,8 @@ import { BRIEF_LIMIT } from '../core/brief.js';
 
 /** @type {import('./index.js').Way} */
 export const share = {
-  id: 'share', label: 'Share', icon: 'share', max: BRIEF_LIMIT, // with a lot more than this, Android closes the app
+  id: 'share', icon: 'share', carries: { text: 'Share' },
+  fits: ({ text }) => text.length <= BRIEF_LIMIT, // with a lot more than this, Android closes the app
   here: (device) => device.canShare(),
   send: (device, { title, text }) => device.share(title, text),
   said: () => 'Shared',

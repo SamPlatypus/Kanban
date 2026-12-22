@@ -10,6 +10,8 @@ import { showMarkdown } from './markdown.js';
 import { editSpace } from './spaces.js';
 import { older } from './thread.js';
 import { openCompare, openVersions, pageFor } from './versions.js';
+import { suggestions } from '../core/merge.js';
+import { openSuggestion, suggested } from './suggestions.js';
 
 export const KINDS = { decision: ['Decision', 'Decisions'], plan: ['Plan', 'Plans'], fact: ['Fact', 'Facts'], preference: ['Preference', 'Preferences'], research: ['Research', 'Research'] };
 const isEntry = (text) => text.length <= 300 && !/\n\s*\n/.test(text.trim()); // anything longer is not one yet: the owner says what matters in it
@@ -20,13 +22,14 @@ const where = (rl, d) => (d.scope === 'app' ? appOf(rl, d.app)?.name || 'An app'
 const lock = (rl, r) => (rl.book.isPrivate(r) ? h('span', { class: 'rl-space' }, icon('lock', 'xs'), 'Private') : null);
 
 /** @param {{ kind?: boolean, app?: boolean, text?: Node[], onclick?: () => void }} [opts] kind, app: false leaves out what the list says already */
-export function memoryRow(rl, r, { kind = true, app = true, text, rival = false, onclick = () => openEntry(rl, r.id) } = {}) {
-  const d = dataOf(r);
+export function memoryRow(rl, r, { kind = true, app = true, text, rival = false, onclick, offer } = {}) {
+  const d = offer?.data || dataOf(r);
+  onclick ||= () => (offer ? openSuggestion(rl, r.id) : openEntry(rl, r.id));
   return h('button', { class: 'rl-row rl-entry', dataset: { id: r.id }, onclick },
     h('span', { class: 'em' }, icon('database')),
-    h('span', { class: 'main' }, h('span', { class: 'says' }, text || d.text),
-      h('span', { class: 'sub' }, [kind ? KINDS[d.kind][0] : null, app ? where(rl, d) : null, author(rl, r.created), rl.host.ago(r.created.at)].filter(Boolean).join(' · '), lock(rl, r),
-        conflict(r) || rival ? h('span', { class: 'tag warn' }, rival ? 'Choose one' : 'Two versions') : null)));
+    h('span', { class: 'main' }, h('span', { class: 'says' }, text || d.text || titleOf(dataOf(r) || {})),
+      h('span', { class: 'sub' }, [kind ? KINDS[d.kind][0] : null, app ? where(rl, d) : null, author(rl, offer || r.created), rl.host.ago((offer || r.created).at)].filter(Boolean).join(' · '), lock(rl, r),
+        conflict(r) || rival ? h('span', { class: 'tag warn' }, rival ? 'Choose one' : 'Two versions') : null, offer ? h('span', { class: 'tag acc' }, offer.deleted ? 'Suggests deleting it' : dataOf(r) ? 'Suggested change' : 'Suggested') : null)));
 }
 
 // ---------------- the page with everything ----------------
@@ -34,6 +37,7 @@ export function openMemory(rl) {
   let only = ''; // '' for everything, 'studio', or the id of an app or a space
   const all = new Set(), key = (d) => (d.scope === 'studio' ? 'studio' : d.scope === 'app' ? d.app?.id : d.space);
   const page = pageFor(rl, 'Memory', () => {
+    const offers = rl.book.all('memory').filter(r => suggestions(r).length && !isDeleted(r));
     const list = activeMemory(rl.book), old = replacedIds(rl.book), places = new Map(list.map(r => [key(dataOf(r)), dataOf(r)]));
     if (only && !places.has(only)) only = '';
     const here = (r) => !only || key(dataOf(r)) === only;
@@ -45,9 +49,10 @@ export function openMemory(rl) {
       ...rivals(rl.book).map(([first]) => banner('branch', `Two entries replaced the same one: “${titleOf(dataOf(first))}” and another.`, smallBtn('Choose', () => openRivals(rl, first.id)))),
       places.size > 1 ? h('div', { class: 'chips scroll rl-spaces', role: 'group', 'aria-label': 'Applies to' }, pick('', 'All'),
         [...places].sort(([a], [b]) => (b === 'studio') - (a === 'studio')).map(([id, d]) => pick(id, where(rl, d)))) : null,
+      ...(offers.length && !only ? [section('Suggested', offers.length), h('div', { class: 'list-rows' }, offers.map(r => memoryRow(rl, r, { offer: suggestions(r)[0] })))] : []),
       ...MEMORY_KINDS.flatMap(kind => rows(kind, KINDS[kind][1], list.filter(r => dataOf(r).kind === kind && here(r)))),
       ...rows('old', 'Replaced', rl.book.live('memory').filter(r => old.has(r.id) && here(r)).sort((a, b) => b.created.at - a.created.at)),
-      !list.length && !old.size ? h('div', { class: 'empty-state' }, h('h3', null, 'Nothing saved yet'), h('p', null, 'Save a decision from an answer or a note, or write one here.')) : null,
+      !list.length && !old.size && !offers.length ? h('div', { class: 'empty-state' }, h('h3', null, 'Nothing saved yet'), h('p', null, 'Save a decision from an answer or a note, or write one here.')) : null,
     ].flat().filter(Boolean);
   }, [h('button', { class: 'btn primary small', onclick: () => openEntryEditor(rl) }, icon('plus', 'sm'), 'New entry')]);
   return page;
@@ -63,6 +68,7 @@ export function openEntry(rl, id) {
     return [
       rl.store.drafts.has(`note:${id}`) ? banner('edit', 'You have changes here that are not saved.', smallBtn('Discard', () => { rl.store.setDraft(`note:${id}`, null); rl.redraw(); }), smallBtn('Continue', () => rl.write({ id }))) : null,
       conflict(r) ? banner('branch', 'This entry was changed in two places. Both versions are kept.', smallBtn('Choose', () => openCompare(rl, id))) : null,
+      suggested(rl, r),
       rival ? banner('branch', 'Another entry replaced the same one.', smallBtn('Choose', () => openRivals(rl, id))) : null,
       gone ? banner('history', newer ? 'A newer entry took its place, so it is in no brief.' : 'It was replaced, so it is in no brief.', newer ? smallBtn('Open it', () => openEntry(rl, newer.id)) : null) : null,
       showMarkdown(h('div', { class: 'rl-text' }), d.text),

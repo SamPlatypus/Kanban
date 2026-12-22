@@ -1,6 +1,7 @@
 // Pieces the screens share: who and when, the row of a note, and the pickers.
 import { chipToggles, h, icon, menuSheet, openSheet, toast } from '../../js/ui.js';
 import { current, dataOf } from '../core/records.js';
+import { asksMe, isForMe, isMine } from '../core/handoff.js';
 import { authorLine } from '../core/people.js';
 import { previewOf, shownSpace, titleOf } from '../core/notes.js';
 import { RelayError } from '../core/util.js';
@@ -14,6 +15,8 @@ export function attempt(fn) {
   }
 }
 export const nameOf = (rl, id) => (rl.book.isMe(id) ? 'You' : rl.book.person(id)?.name || 'Someone');
+/** The same inside a sentence: "to you, Grok". */
+export const namesOf = (rl, ids) => ids.map(id => nameOf(rl, id).replace(/^You$/, 'you')).join(', ');
 /** "Grok, pasted by you" for a version or for how a record was created. */
 export const author = (rl, stamp) => authorLine(stamp, id => rl.book.person(id), rl.book.me);
 /** Who wrote a record and when, and who changed it last. */
@@ -25,7 +28,8 @@ export function byline(rl, r) {
   ];
 }
 
-export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const number = (n) => n.toLocaleString('en-US');
+export const count = (n, one, many = `${one}s`) => `${number(n)} ${n === 1 ? one : many}`;
 /** The name of the space a note is in, with a lock if it is private; null for General. */
 export function spaceMark(rl, d) {
   if (!d.space) return null;
@@ -37,14 +41,19 @@ export const appOf = (rl, ref) => ref && (rl.host.app(ref.id) || { ...ref, name:
 
 const STATUS = { draft: ['', 'Draft'], waiting: ['info', 'Waiting for a reply'], review: ['acc', 'Reply to review'], accepted: ['good', 'Accepted'], cancelled: ['', 'Cancelled'] };
 /** Where a handoff stands. */
-const statusTag = (rl, d) => h('span', { class: `tag ${STATUS[d.status][0]}` }, d.status === 'waiting' && d.recipient ? `Waiting for ${nameOf(rl, d.recipient)}` : STATUS[d.status][1]);
+function statusTag(rl, r, d) {
+  const theirs = !isMine(rl.book, r), open = d.status === 'draft' || d.status === 'waiting';
+  const [cls, text] = theirs && asksMe(rl.book, r) ? ['acc', 'For you to answer'] : theirs && open && isForMe(rl.book, r) ? ['info', 'You answered'] : theirs && d.status === 'review' ? ['info', 'Answered']
+    : d.status === 'waiting' && d.recipient ? ['info', `Waiting for ${nameOf(rl, d.recipient)}`] : STATUS[d.status];
+  return h('span', { class: `tag ${cls}` }, text);
+}
 /**
  * A note or a handoff in a list. `x` is an item of core/notes.js.
  * @param {{ onclick: () => void, text?: Node[], app?: boolean }} opts text: instead of the preview. app: false leaves out the app
  */
 export function noteRow(rl, x, { onclick, text, app: withApp = true }) {
   const { record: r, data: d } = x, app = appOf(rl, d.app), unread = x.why.includes('unread');
-  const about = [author(rl, r.created), withApp && app ? app.name : null, d.to?.length ? `to ${d.to.map(id => nameOf(rl, id)).join(', ')}` : d.recipient && d.status !== 'waiting' ? `to ${nameOf(rl, d.recipient)}` : null];
+  const about = [author(rl, r.created), withApp && app ? app.name : null, d.to?.length ? `to ${namesOf(rl, d.to)}` : d.recipient && d.status !== 'waiting' ? `to ${namesOf(rl, [d.recipient])}` : null];
   const preview = text || previewOf(d);
   return h('button', { class: 'rl-row' + (unread ? ' unread' : ''), dataset: { id: r.id }, onclick },
     h('span', { class: 'em' }, (withApp && app?.emoji) || icon(d.pinned ? 'pin' : d.status ? 'share' : 'note')),
@@ -54,7 +63,7 @@ export function noteRow(rl, x, { onclick, text, app: withApp = true }) {
       h('span', { class: 'sub' }, about.filter(Boolean).join(' · '), spaceMark(rl, d),
         x.comments ? h('span', { class: 'said', 'aria-label': count(x.comments, 'comment') }, icon('comment', 'xs'), x.comments) : null,
         rl.store.drafts.has(`note:${r.id}`) ? h('span', { class: 'tag' }, 'Unsaved changes') : null,
-        d.status ? statusTag(rl, d) : null, x.why.includes('conflict') ? h('span', { class: 'tag warn' }, 'Two versions') : null)));
+        d.status ? statusTag(rl, r, d) : null, x.why.includes('conflict') ? h('span', { class: 'tag warn' }, 'Two versions') : null, x.why.includes('suggested') ? h('span', { class: 'tag acc' }, 'Suggested change') : null)));
 }
 export const section = (title, n) => h('div', { class: 'sec-h' }, h('h3', null, title), h('span', { class: 'n' }, n));
 export const banner = (ic, text, ...buttons) => h('div', { class: 'banner rl-banner' }, h('span', { class: 'ic' }, icon(ic)), h('div', { class: 'txt' }, text), ...buttons);

@@ -28,6 +28,8 @@ export class Book {
   isMe(id) { return this.person(id)?.id === this.me; }
 
   // ---------------- records ----------------
+  /** The same with these records in it, for a look at what they would change. */
+  with(records) { return new Book({ me: this.me, people: this.people, records: [...new Map([...this.records, ...records.map(r => [r.id, r])]).values()] }); }
   put(records) {
     for (const r of Array.isArray(records) ? records : [records]) {
       if (!this.byType.has(r.type)) this.byType.set(r.type, new Set());

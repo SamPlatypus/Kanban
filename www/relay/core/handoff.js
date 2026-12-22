@@ -24,6 +24,22 @@ export function nextHandoff(book, from, data, meta) {
   return newHandoff(book, { title, space, app, ...data, follows: from.id }, meta);
 }
 
+// ---------------- whose it is ----------------
+// A handoff can come in a packet from someone else. Then where it stands is for
+// them to say: an answer to it is added here, and goes back in another packet.
+export const isMine = (book, record) => book.isMe(record.created.by);
+/** Someone else's handoff that is for the owner of this phone. */
+export const isForMe = (book, record) => !isMine(book, record) && book.isMe(dataOf(record)?.recipient);
+/** The last text of it that came from someone else. */
+const askedIn = (book, record) => record.versions.findLast(x => x.data && !book.isMe(x.by))?.v ?? '';
+/** Whether the owner still has to answer it, or again because it changed since. */
+export function asksMe(book, record) {
+  if (!isForMe(book, record) || !['draft', 'waiting'].includes(dataOf(record).status)) return false;
+  const last = answersOfMine(book, record.id).at(-1);
+  return !last || dataOf(last).asked !== askedIn(book, record);
+}
+export const answersOfMine = (book, id) => repliesTo(book, id).filter(r => book.isMe(r.created.by));
+
 const entries = (book, id, kind) => book.thread(id).filter(r => dataOf(r).kind === kind);
 export const repliesTo = (book, id) => entries(book, id, 'reply');
 export const sentFor = (book, id) => entries(book, id, 'sent');
@@ -62,8 +78,9 @@ export function addReply(book, id, text, meta) {
   if (!String(text ?? '').trim()) throw new RelayError('There is no text to attach.', 'empty');
   if (repliesTo(book, id).some(r => sameText(dataOf(r).body, text))) return { records: [], duplicate: true };
   if (sentFor(book, id).some(r => sameText(dataOf(r).body, text))) return { records: [], echo: true };
-  const reply = create('comment', { note: id, kind: 'reply', body: text }, meta);
   const r = book.get(id);
+  if (!isMine(book, r)) return { records: [create('comment', { note: id, kind: 'reply', body: text, asked: askedIn(book, r) }, meta)] };
+  const reply = create('comment', { note: id, kind: 'reply', body: text }, meta);
   const next = current(r) ? edit(r, { status: 'review' }, { ...meta, by: meta.entered ?? meta.by }) : r;
   return { records: next === r ? [reply] : [next, reply] };
 }
@@ -71,7 +88,7 @@ export function addReply(book, id, text, meta) {
 /** Delete an answer. When it was the one to review, the handoff waits for a reply again. */
 export function removeReply(book, reply, meta) {
   const r = book.get(dataOf(reply).note), gone = book.removal(reply, meta);
-  return dataOf(r)?.status === 'review' ? [edit(r, { status: statusFrom(book, r.id, reply.id) }, meta), gone] : [gone];
+  return isMine(book, r) && dataOf(r)?.status === 'review' ? [edit(r, { status: statusFrom(book, r.id, reply.id) }, meta), gone] : [gone];
 }
 
 function move(book, id, status, meta) {

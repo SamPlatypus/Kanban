@@ -1,19 +1,11 @@
 // Browser checks of handoffs, briefs and the shared memory, on phones with a
 // share sheet that only remembers what it was given. Run: node tests/relay/handoffs.mjs [part of a name]
-import { addNotes, assert, board, inRelay, noErrors, phone, run, same, until, waitToast } from './browser.mjs';
+import { addNotes, assert, back, board, inRelay, native, noErrors, openRelay, phone, press, run, same, settled, sheet, show, top, until, waitToast } from './browser.mjs';
 
-/** Android's bridge, as far as handoffs need it. */
-const native = () => { window.shared = []; window.SlipwayNative = { share: (title, text) => { window.shared.push({ title, text }); }, vibrate() {}, setTheme() {}, version: () => '1.3.0' }; };
-const top = (page) => page.locator('.page.in').last();
-const sheet = (page) => page.locator('.sheet.in').last();
-const press = (page, name) => sheet(page).locator(`.btn:text-is("${name}"), .menu button:has-text("${name}"), .chip:text-is("${name}")`).first().click();
-const settled = (page) => page.waitForTimeout(330); // a page or a sheet has slid in or out
-const back = async (page) => { await page.goBack(); await settled(page); };
 const openApp = async (page, name = 'Hydra') => {
   await page.evaluate(async (n) => { const { openDetail } = await import('/js/actions.js'); openDetail(window.slipway.getState().apps.find(a => a.name === n).id, { panel: 'relay' }); }, name);
   await page.waitForSelector('.page.in details[data-key=relay] >> text=Hand off');
 };
-const openRelay = async (page) => { await page.click('#viewToggle [data-view="relay"]'); await page.waitForSelector('.rl-quick'); };
 /** From an app's page to a brief for `who`, asking for `need`. */
 async function toBrief(page, who, need) {
   await sheet(page).locator(`.chip:text-is("${who}")`).click();
@@ -40,7 +32,6 @@ const given = (page, more = {}, sent = true) => inRelay(page, async ({ relay, ne
   if (sent) await relay.save({ records: markSent(relay.book, h.id, { text: `the brief of ${h.id}`, via: 'share' }, me) });
   return { id: h.id, code: h.versions[0].data.code };
 }, { more, sent });
-const show = async (page, id) => { await page.click(`.rl-row[data-id="${id}"]`); await page.waitForSelector('.page.in .rl-status, .page.in .rl-banner'); await settled(page); };
 
 run('Handoffs and memory', {
   'the whole way: hand off to Grok, attach the answer, accept it, keep a decision, hand on to Claude': async () => {

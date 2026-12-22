@@ -7,6 +7,7 @@ import { editions, readDraft, undoRemoval } from '../core/notes.js';
 import { attempt, banner, byline, nameOf, pickAuthor, smallBtn } from './parts.js';
 import { showMarkdown } from './markdown.js';
 import { openCompare, openVersions } from './versions.js';
+import { suggested } from './suggestions.js';
 
 /** For showMarkdown: ticking a box in a field of a record. */
 export const ticker = (rl, id, field = 'body') => (line, done) => {
@@ -28,7 +29,7 @@ export function selectedIn(el) {
 export function commentCard(rl, c, { body = showMarkdown(h('div'), dataOf(c).body, ticker(rl, c.id)), below = null, cls = '' } = {}) {
   return h('article', { class: `rl-comment ${cls}`, dataset: { id: c.id } },
     h('div', { class: 'head' }, h('p', { class: 'rl-by' }, byline(rl, c)), h('button', { class: 'icon-btn', 'aria-label': 'Comment options', onclick: () => commentMenu(rl, c.id) }, icon('more', 'sm'))),
-    conflict(c) ? banner('branch', 'This comment was changed in two places.', smallBtn('Choose', () => openCompare(rl, c.id))) : null, body, below);
+    conflict(c) ? banner('branch', 'This comment was changed in two places.', smallBtn('Choose', () => openCompare(rl, c.id))) : null, suggested(rl, c), body, below);
 }
 async function commentMenu(rl, id) {
   const answer = dataOf(rl.book.get(id)).kind === 'reply', name = answer ? 'Answer' : 'Comment';

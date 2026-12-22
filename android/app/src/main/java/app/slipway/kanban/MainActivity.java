@@ -343,6 +343,21 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Opens the mail app with a message filled in; the owner sends it there. `to` holds addresses with commas between them. */
+        @JavascriptInterface
+        public void email(String to, String subject, String body) {
+            // Mail apps read these from the link. Extras are not part of what a mailto intent promises.
+            Uri link = Uri.parse("mailto:" + Uri.encode(to, "@,")
+                    + "?subject=" + Uri.encode(subject) + "&body=" + Uri.encode(body.replace("\r\n", "\n").replace("\n", "\r\n")));
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_SENDTO, link));
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(MainActivity.this, R.string.no_app, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
         @JavascriptInterface
         public void vibrate(int ms) {
             Vibrator v = getSystemService(Vibrator.class);

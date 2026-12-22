@@ -5,18 +5,19 @@
 // they need. If Relay does not open, the board works as usual and says so
 // where it matters. The screens (relay/ui) get the board through `host`.
 import { getState, onChange, update } from './store.js';
-import { debounce, h, icon, toast } from './ui.js';
+import { confirmDialog, debounce, h, icon, toast } from './ui.js';
 import { ago, dueInfo, filePaths, fmtDate, fmtDateTime, logEvent, nextTask, stageById, touch, VERIFY } from './model.js';
 import { changesSheet, openDetail } from './actions.js';
 import { toScheduleBoard } from './schedata.js';
+import { downloadFile, pickFile } from './io.js';
 
 /** Relay's store, null until its code is loaded. */
 export let relay = null;
 let core = null; // the parts of its core used here
 let loading = null;
 function load() {
-  loading ||= Promise.all([import('../relay/store.js'), import('../relay/core/backup.js'), import('../relay/core/people.js')]).then(([store, backup, people]) => {
-    core = { ...backup, ...people };
+  loading ||= Promise.all([import('../relay/store.js'), import('../relay/core/backup.js'), import('../relay/core/people.js'), import('../relay/ways/email.js')]).then(([store, backup, people, mail]) => {
+    core = { ...backup, ...people, ...mail };
     relay = store.relayStore();
     relay.onError(debounce((e) => { console.warn('Relay:', e); toast(`Couldn't save your notes (${e?.name || 'error'}). Free some space or back up now.`, { duration: 8000 }); }, 2000));
   });
@@ -86,6 +87,15 @@ const device = {
     if (!ok) throw new Error('The clipboard is not available');
     return true;
   },
+  async email({ to, subject, body }) {
+    if (native()?.email) native().email(to.join(','), subject, body); // it says so itself when there is no mail app
+    else h('a', { href: core.mailto({ to, subject, body }) }).click();
+    return true;
+  },
+  // Chrome on Windows opens no mail link that is longer than 2,048 characters, and does not say so.
+  mailRoom: () => (!native() && /Windows/.test(navigator.userAgent) ? 2_000 : 100_000),
+  async saveFile(name, type, text) { downloadFile(name, type, text); return true; },
+  pickFile,
 };
 
 // ---------------- screens ----------------
@@ -140,6 +150,27 @@ async function withScreens(fn) {
 export const newRelayNote = () => withScreens(u => u.newNote());
 /** Hand an app to someone, from its card. */
 export const handOffApp = (id) => withScreens(u => u.handOff(id));
+/** Keep a text shared into Slipway as a new note, all of it. ready() runs once Relay is open. */
+export const keepInRelay = (shared, ready) => withScreens((u) => { ready(); u.takeIn(shared); });
+/**
+ * Take a text shared into Slipway if it has the code of a handoff. Resolves to
+ * false if it has none, before Relay's database is needed. ready() runs when
+ * Relay is about to show it, asIdea() if the owner wants a new app after all.
+ */
+export async function answerInRelay(shared, { ready, asIdea }) {
+  try {
+    const { findCodes } = await import('../relay/core/reply.js');
+    if (!findCodes(`${shared.title}\n${shared.text}`).length) return false;
+  } catch (e) { console.warn('Relay could not be loaded', e); return false; }
+  for (;;) {
+    const wait = setTimeout(() => toast('Opening Relay…'), 1000), u = await screens();
+    clearTimeout(wait);
+    if (u) { ready(); u.receive(shared, asIdea); return true; }
+    const how = await confirmDialog({ title: "Relay can't open right now", message: 'What you shared is the answer to a handoff. Copy it so that it is not lost, or try again.', confirm: 'Try again', alt: 'Copy it', cancel: 'Close' });
+    if (how === 'alt') await device.copy(shared.text).then(() => toast('Copied'), () => toast('The clipboard is not available'));
+    if (how !== true) return true;
+  }
+}
 /** How many things in Relay need the owner; fn runs whenever that may have changed. */
 export const relayCount = () => ui?.count() || 0;
 export function onRelayCount(fn) { onCount = fn; }

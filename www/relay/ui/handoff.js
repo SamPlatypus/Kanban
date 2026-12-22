@@ -4,16 +4,16 @@
 // the board's own dialogs do it.
 import { confirmDialog, h, icon, openPage, toast } from '../../js/ui.js';
 import { dataOf, isDeleted } from '../core/records.js';
-import { accept, addReply, canMove, cancel, reopen, repliesTo, sentFor, undoSent } from '../core/handoff.js';
+import { accept, addReply, answersOfMine, asksMe, canMove, cancel, isForMe, isMine, reopen, repliesTo, sentFor, undoSent } from '../core/handoff.js';
 import { cleanReply, hasCode, matchReply } from '../core/reply.js';
 import { PARTS, titleOf } from '../core/notes.js';
-import { attempt, banner, nameOf, smallBtn } from './parts.js';
-import { didBy } from '../ways/index.js';
+import { attempt, banner, nameOf, namesOf, smallBtn } from './parts.js';
+import { didBy, iconOf } from '../ways/index.js';
 import { showMarkdown } from './markdown.js';
 import { commentCard, composer, selectedIn, ticker } from './thread.js';
 import { openBrief } from './brief.js';
 
-const personOf = (rl, d) => (d.recipient ? nameOf(rl, d.recipient) : '');
+const personOf = (rl, d) => (d.recipient ? namesOf(rl, [d.recipient]) : '');
 /** Add a line to the app's devlog. A private handoff leaves no trace there, because the board can be shared. */
 export function logged(rl, id, key, text) {
   const r = rl.book.get(id), { app } = dataOf(r);
@@ -26,6 +26,13 @@ export function takeBack(rl, id) {
   rl.save(changes);
   rl.host.unlog(last.id);
 }
+/** What the devlog says of a handoff that went out. `before`: how often it had already. */
+export function toldOf(rl, id, before, follow = false) {
+  const who = personOf(rl, dataOf(rl.book.get(id)));
+  return follow ? `Followed up${who ? ` with ${who}` : ''}` : `Handed off${who ? ` to ${who}` : ''}${before ? ' again' : ''}`;
+}
+/** For a toast: take back the share that was just made, unless another one followed. */
+export const undoSend = (rl, id, sent) => ({ action: 'Undo', onAction: () => { if (sentFor(rl.book, id).at(-1)?.id === sent) takeBack(rl, id); } });
 const acceptedKey = (id) => `${id}:accepted`;
 
 /** @returns {import('./note.js').Parts} */
@@ -41,7 +48,19 @@ export function handoffParts(rl, id) {
   function card(title, about, ...buttons) {
     return h('div', { class: 'rl-status' }, h('b', null, title), about ? h('p', null, about) : null, h('div', { class: 'row' }, ...buttons.filter(Boolean)));
   }
+  const write = () => { end.scrollIntoView({ block: 'center' }); end.querySelector('textarea').focus({ preventScroll: true }); };
+  /** Someone else's, from a packet: they say where it stands, and the owner can answer it. */
+  function theirs(d) {
+    const r = note(), from = nameOf(rl, r.created.by), said = isForMe(rl.book, r) && answersOfMine(rl.book, id).at(-1);
+    if (d.status === 'accepted') return card(said ? `${from} accepted your answer` : `${from} accepted the answer`);
+    if (d.status === 'cancelled') return card(`${from} cancelled it`);
+    if (asksMe(rl.book, r)) return card(said ? `${from} changed it since you answered` : `${from} asks you`, 'Write your answer below. Then send it back.', btn('Write the answer', 'edit', write, 'primary'));
+    if (said && d.status === 'review') return card(`${from} has your answer`);
+    if (said) return card('You answered', ['Written ', h('time', { title: rl.host.date(said.created.at) }, rl.host.ago(said.created.at)), `. ${from} gets it when you send it back.`], btn('Send it back', 'upload', () => rl.share({ note: id }, { packet: true }), 'primary'));
+    return card(`${from} handed this to ${personOf(rl, d) || 'someone'}`, repliesTo(rl.book, id).length ? null : 'If you have the answer, add it below and send it back.');
+  }
   function status(d) {
+    if (!isMine(rl.book, note())) { stands.replaceChildren(theirs(d)); return; }
     const who = personOf(rl, d), secret = rl.book.isPrivate(note()), last = sentFor(rl.book, id).at(-1), answer = repliesTo(rl.book, id).at(-1);
     const stays = secret && ['draft', 'waiting', 'review'].includes(d.status)
       ? banner('lock', 'It is in a private space, so it stays on this device.', smallBtn('Edit', () => rl.write({ id }))) : null;
@@ -49,7 +68,7 @@ export function handoffParts(rl, id) {
       draft: () => (secret ? null : card('Not shared yet', `The brief is the text ${who || 'they'} will get. You see all of it before it leaves this device.`, btn('See the brief', 'arrowRight', () => openBrief(rl, id), 'primary'))),
       waiting: () => card(who ? `Waiting for ${who}` : 'Waiting for a reply',
         last ? [`${didBy(dataOf(last).via, who)} `, h('time', { title: rl.host.date(last.created.at) }, rl.host.ago(last.created.at)), '. Paste the answer here when you have it.'] : 'Paste the answer here when you have it.',
-        btn('Paste the answer', 'inbox', () => { end.scrollIntoView({ block: 'center' }); end.querySelector('textarea').focus({ preventScroll: true }); }, 'primary'),
+        btn('Paste the answer', 'inbox', write, 'primary'),
         secret ? null : btn('Share again', 'share', () => openBrief(rl, id, { ask: last ? dataOf(last).ask : '' })),
         last ? btn("It didn't go out", 'restore', () => { takeBack(rl, id); toast('Taken back'); }, 'ghost') : null),
       review: () => card(answer ? `${nameOf(rl, answer.created.by)} answered` : 'To review', 'Look it over. Then accept it, or ask for more.',
@@ -79,7 +98,7 @@ export function handoffParts(rl, id) {
   // ---------------- its thread ----------------
   const sentCard = (c) => {
     const d = dataOf(c);
-    return h('button', { class: 'rl-sent', dataset: { id: c.id }, onclick: () => openSent(rl, c.id) }, icon('share', 'sm'),
+    return h('button', { class: 'rl-sent', dataset: { id: c.id }, onclick: () => openSent(rl, c.id) }, icon(iconOf(d.via), 'sm'),
       h('span', { class: 'main' }, h('span', null, didBy(d.via, d.to ? nameOf(rl, d.to) : ''), d.ask ? ', with a follow-up:' : ''), d.ask ? h('span', { class: 'ask' }, d.ask) : null),
       h('time', { title: rl.host.date(c.created.at) }, rl.host.ago(c.created.at)));
   };
@@ -109,17 +128,18 @@ export function handoffParts(rl, id) {
     if (got.echo) { toast('That is your own brief, not an answer'); return false; }
     if (got.duplicate) { toast('That answer is already here'); return true; }
     rl.save(got.records);
-    toast('Answer attached. Look it over, then accept it.');
+    toast(isMine(rl.book, rl.book.get(to)) ? 'Answer attached. Look it over, then accept it.' : 'Answer added. Now send it back.');
     const el = to === id && document.querySelector(`.rl-comment[data-id="${got.records.at(-1).id}"]`);
     if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
     return true;
   }
-  const paste = composer(rl, id, { what: 'answer', label: 'Answer', hint: 'All of it, as it is', button: 'Attach answer', rows: 4, by: () => data().recipient || rl.book.me, add: attach });
-  const end = h('div', { class: 'rl-answer' }, h('h3', null, 'Paste the answer'), paste.el);
+  const mine = isMine(rl.book, note()), toMe = isForMe(rl.book, note());
+  const paste = composer(rl, id, { what: 'answer', label: 'Answer', hint: toMe ? 'Write it here' : 'All of it, as it is', button: toMe ? 'Add answer' : 'Attach answer', rows: 4, by: () => data().recipient || rl.book.me, add: attach });
+  const end = h('div', { class: 'rl-answer' }, h('h3', null, toMe ? 'Your answer' : 'Paste the answer'), paste.el);
 
   return {
     name: 'Handoff', text, end, hint: 'Add a comment…',
-    chips: (d) => [d.recipient ? h('span', { class: 'chip' }, icon('users', 'xs'), `To ${nameOf(rl, d.recipient)}`) : null],
+    chips: (d) => [d.recipient ? h('span', { class: 'chip' }, icon('users', 'xs'), `To ${namesOf(rl, [d.recipient])}`) : null],
     draw(d, typing) {
       status(d);
       for (const { key, el, box } of parts) { box.hidden = !d[key].trim(); showMarkdown(el, d[key], typing ? undefined : ticker(rl, id, key)); }
@@ -128,19 +148,20 @@ export function handoffParts(rl, id) {
       const before = d.follows && rl.book.get(d.follows);
       links.replaceChildren(...[before && !isDeleted(before) ? link(before, 'arrowUp', 'After') : null,
         ...rl.book.live('handoff').filter(r => dataOf(r).follows === id).map(r => link(r, 'arrowRight', 'Next:'))].filter(Boolean));
-      end.hidden = ['draft', 'cancelled'].includes(d.status);
+      end.hidden = (mine ? ['draft', 'cancelled'] : ['accepted', 'cancelled']).includes(d.status);
       paste.name();
     },
     said: (all) => all,
     card: (c) => ({ sent: sentCard, reply: replyCard }[dataOf(c).kind] || ((x) => commentCard(rl, x)))(c),
-    items: (d) => [
+    items: (d) => (!mine ? [{ label: 'Hand it on…', icon: 'share', value: 'on' }] : [
       d.status === 'waiting' ? { label: 'Accept without an answer', icon: 'check', value: 'accept' } : null,
       d.status === 'accepted' ? { label: 'Reopen', icon: 'restore', value: 'reopen' } : null,
       canMove(note(), 'cancelled') ? { label: 'Cancel this handoff', icon: 'close', value: 'cancel' } : null,
-    ],
+    ]),
     act(what) {
       if (what === 'accept') take();
       else if (what === 'reopen') again();
+      else if (what === 'on') { const { title, goal, done, need, space, app } = data(); rl.handOff({ title, goal, done, need, space, app }); }
       else {
         const done = attempt(() => cancel(rl.book, id, rl.meta()));
         if (!done) return;
@@ -155,5 +176,6 @@ export function handoffParts(rl, id) {
 function openSent(rl, id) {
   const c = rl.book.get(id), d = dataOf(c);
   openPage({ title: 'What was shared', className: 'rl-page' }).body.append(
-    h('p', { class: 'rl-by' }, `${didBy(d.via, d.to ? nameOf(rl, d.to) : '')} · ${rl.host.date(c.created.at)}`), h('pre', { class: 'rl-exact' }, d.body));
+    h('p', { class: 'rl-by' }, `${didBy(d.via, d.to ? nameOf(rl, d.to) : '')} · ${rl.host.date(c.created.at)}`),
+    d.body ? h('pre', { class: 'rl-exact' }, d.body) : h('p', { class: 'msg' }, 'A packet for another Slipway, with this handoff and what was said about it.'));
 }

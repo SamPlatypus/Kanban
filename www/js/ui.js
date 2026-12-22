@@ -60,6 +60,7 @@ const P = {
   restore: '<path d="M4 10h11a5 5 0 0 1 0 10h-4M8 6l-4 4 4 4"/>',
   share: '<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  mail: '<rect x="3" y="5.5" width="18" height="13.5" rx="2.5"/><path d="M4 7.5l8 6 8-6"/>',
   upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   rocket: '<path d="M9.5 14.5l-2-2c2-5 5.5-8 11.5-8.5-.5 6-3.5 9.5-8.5 11.5z"/><path d="M7.5 12.5l-3-.5 2.5-3.5h4M11.5 16.5l.5 3 3.5-2.5v-4"/><path d="M5 19c.2-1.8 1-3 2.5-3.5"/><circle cx="15" cy="9" r="1.2"/>',
