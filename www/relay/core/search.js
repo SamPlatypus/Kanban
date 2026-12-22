@@ -1,6 +1,7 @@
 // Search over every note, handoff, comment and memory entry. All words must
 // match, as in the board's search, in the text or in the names around it
 // (app, space, people).
+import { plainText } from './markdown.js';
 import { current, dataOf, heads, isDeleted, isProposed } from './records.js';
 
 const textOf = (type, d) => (type === 'handoff' ? [d.title, d.goal, d.done, d.need, d.code] : type === 'memory' ? [d.text, d.kind] : [d.title, d.body]).filter(Boolean).join('\n');
@@ -49,9 +50,12 @@ export function search(book, q, { limit = 100, types = ['note', 'handoff', 'comm
   found.sort((a, b) => b.title - a.title || b.at - a.at);
   return {
     total: found.length,
-    hits: found.slice(0, limit).map(({ r, title }) => ({ record: r, note: r.type === 'comment' ? dataOf(r).note : null, title, snippet: snippet(textOf(r.type, dataOf(r)), ws) })),
+    hits: found.slice(0, limit).map(({ r, title }) => ({ record: r, note: r.type === 'comment' ? dataOf(r).note : null, title, get snippet() { return snippet(readable(textOf(r.type, dataOf(r))), ws); } })), // made when it is shown
   };
 }
+
+/** Without its Markdown, unless it is so long that taking it out would be felt. */
+const readable = (s) => (s.length > 200_000 ? s : plainText(s));
 
 /** The part of a text around the first match, on one line, with the matches marked. */
 export function snippet(source, ws, size = 140) {

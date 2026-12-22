@@ -15,25 +15,31 @@ import { configure, quickAdd } from './actions.js';
 import { filter, isFiltering, matches, openFilterSheet, renderFilterBar, filterCount } from './filters.js';
 import { sampleState } from './seed.js';
 import { importBackup } from './io.js';
-import { startRelay, flushRelay } from './relay.js';
+import { startRelay, flushRelay, renderRelay, searchRelay, newRelayNote, relayCount, onRelayCount } from './relay.js';
 import { initNetwork, renderNetwork, hideNetwork, focusMapSearch } from './network.js';
 import { initSchedule, renderSchedule, hideSchedule, leaveSchedule } from './schedule.js';
 
-// nav: false keeps a view out of the bottom nav and the 1–5 keys (Network and Schedule open from the top-bar toggle).
+// nav: false keeps a view out of the bottom nav and the 1–5 keys (Network, Schedule and Relay open from the top-bar toggle).
+// search: what the search button looks through (SEARCH). add: what the add button makes, if not an app.
 const VIEWS = {
-  board: { title: 'Board', icon: 'board', render: (v) => renderBoard(v), search: true, fab: true },
-  list: { title: 'Apps', icon: 'list', render: (v) => renderList(v, renderNow), search: true, fab: true },
-  focus: { title: 'Focus', icon: 'focus', render: (v) => renderFocus(v), search: false, fab: true },
-  insights: { title: 'Insights', icon: 'insights', render: (v) => renderStats(v), search: false, fab: false },
-  settings: { title: 'Settings', icon: 'settings', render: (v) => renderSettings(v, renderNow), search: false, fab: false },
-  network: { title: 'Network', icon: 'network', render: (v) => renderNetwork(v), search: false, fab: false, nav: false },
-  schedule: { title: 'Schedule', icon: 'calendar', render: (v) => renderSchedule(v), search: false, fab: false, nav: false },
+  board: { title: 'Board', icon: 'board', render: (v) => renderBoard(v), search: 'apps', fab: true },
+  list: { title: 'Apps', icon: 'list', render: (v) => renderList(v, renderNow), search: 'apps', fab: true },
+  focus: { title: 'Focus', icon: 'focus', render: (v) => renderFocus(v), fab: true },
+  insights: { title: 'Insights', icon: 'insights', render: (v) => renderStats(v), fab: false },
+  settings: { title: 'Settings', icon: 'settings', render: (v) => renderSettings(v, renderNow), fab: false },
+  network: { title: 'Network', icon: 'network', render: (v) => renderNetwork(v), fab: false, nav: false },
+  schedule: { title: 'Schedule', icon: 'calendar', render: (v) => renderSchedule(v), fab: false, nav: false },
+  relay: { title: 'Relay', icon: 'inbox', render: (v) => renderRelay(v), search: 'relay', fab: true, add: { label: 'New note', make: newRelayNote }, nav: false },
+};
+const SEARCH = {
+  apps: { hint: 'Search apps, tags, notes…', text: () => filter.q, set: (q) => { filter.q = q; renderNow(); } },
+  relay: { hint: 'Search notes and comments…', text: () => '', set: searchRelay },
 };
 const navKeys = () => Object.keys(VIEWS).filter(k => VIEWS[k].nav !== false);
 /** The views of the pipeline, switched from the top bar. */
-const TOGGLE = [['board', 'Board'], ['network', 'Network'], ['schedule', 'Schedule']];
-/** Views that show the board's apps another way: the bottom nav keeps Board lit for them. */
-const BOARD_VIEWS = new Set(['network', 'schedule']);
+const TOGGLE = [['board', 'Board'], ['network', 'Network'], ['schedule', 'Schedule'], ['relay', 'Relay']];
+/** Views that open from the top bar: the bottom nav keeps Board lit for them. */
+const BOARD_VIEWS = new Set(['network', 'schedule', 'relay']);
 
 let current = 'board';
 let searchClose = null;
@@ -75,7 +81,7 @@ export function navigate(to, { fromPop = false } = {}) {
     if (!fromPop) el.view.querySelector('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
-  if (!VIEWS[to].search && searchClose) searchClose();
+  if (searchClose && VIEWS[to].search !== VIEWS[current].search) searchClose();
   if (current === 'list') exitSelection();
   if (current === 'schedule') leaveSchedule();
   current = to;
@@ -123,7 +129,8 @@ function renderNow() {
   el.title.textContent = v.title;
   el.studio.textContent = state.settings.studioName;
   el.searchBtn.hidden = !v.search;
-  el.filterBtn.hidden = !v.search;
+  el.filterBtn.hidden = v.search !== 'apps';
+  el.fab.setAttribute('aria-label', v.add?.label || 'Add app');
   el.filterBtn.classList.toggle('active', filterCount() > 0);
   el.filterBtn.querySelector('.dot')?.remove();
   if (filterCount()) el.filterBtn.append(h('span', { class: 'dot' }));
@@ -137,7 +144,7 @@ function renderNow() {
   const badge = el.nav.querySelector('[data-view="focus"] .badge');
   badge.hidden = !urgent; badge.textContent = urgent;
 
-  if (v.search) {
+  if (v.search === 'apps') {
     const all = state.apps.filter(a => !a.archived);
     renderFilterBar(el.filterbar, state, all.filter(a => matches(state, a)).length, all.length, renderNow, () => openFilterSheet(getState(), renderNow));
   } else {
@@ -150,21 +157,31 @@ function renderNow() {
 // ---------------- Search ----------------
 function openSearch() {
   if (searchClose) { el.searchInput.focus(); return; }
+  const search = SEARCH[VIEWS[current].search];
   el.app.classList.add('searching');
   el.searchWrap.hidden = false;
   el.searchBtn.replaceChildren(icon('close'));
   el.searchBtn.setAttribute('aria-label', 'Close search');
-  el.searchInput.value = filter.q;
+  el.searchInput.value = search.text();
+  el.searchInput.placeholder = search.hint;
   el.searchInput.focus();
   searchClose = registerOverlay(() => {
     searchClose = null;
-    filter.q = '';
+    typed.cancel();
     el.app.classList.remove('searching');
     el.searchWrap.hidden = true;
     el.searchBtn.replaceChildren(icon('search'));
     el.searchBtn.setAttribute('aria-label', 'Search');
-    renderNow();
+    search.set('');
   });
+}
+const typed = debounce(() => { if (searchClose) SEARCH[VIEWS[current].search].set(el.searchInput.value); }, 120);
+
+// ---------------- What needs you in Relay ----------------
+function paintRelayCount() {
+  const n = relayCount(), button = el.toggle.querySelector('[data-view="relay"]'), badge = button.querySelector('.badge');
+  badge.hidden = !n; badge.textContent = n > 99 ? '99+' : n;
+  button.setAttribute('aria-label', n ? `Relay, ${n} need${n === 1 ? 's' : ''} you` : 'Relay');
 }
 
 // ---------------- Timer pill ----------------
@@ -174,6 +191,8 @@ function updateTimerPill() {
   const running = state.apps.find(a => a.time?.running && !a.archived);
   clearInterval(pillTick);
   el.timerPill.hidden = !running || current === 'focus';
+  el.app.classList.toggle('tight', !el.timerPill.hidden); // on a phone something has to go
+  el.app.classList.toggle('tighter', !el.timerPill.hidden && !!VIEWS[current].search);
   if (!running) return;
   el.timerPill.dataset.id = running.id;
   const paint = () => { el.timerPill.lastChild.textContent = `${running.emoji} ${fmtClock(Date.now() - running.time.running).replace(/^00:/, '')}`; };
@@ -230,7 +249,7 @@ document.addEventListener('keydown', (e) => {
   if (t.closest?.('input, textarea, select, [contenteditable]')) return;
   if (overlayCount() > (searchClose ? 1 : 0)) return;
   if (!getState()?.meta.onboarded) return;
-  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); quickAdd(); }
+  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); (VIEWS[current].add?.make || quickAdd)(); }
   else if (e.key === '/') {
     e.preventDefault();
     if (current === 'network' && focusMapSearch()) return;
@@ -302,20 +321,21 @@ async function boot() {
     schedview: document.getElementById('schedview'),
   });
   el.toggle.append(...TOGGLE.map(([key, label]) => h('button', {
-    type: 'button', dataset: { view: key }, 'aria-pressed': 'false', title: `${label} view`,
+    type: 'button', dataset: { view: key }, 'aria-pressed': 'false', 'aria-label': label, title: `${label} view`,
     onclick: () => navigate(key),
-  }, icon(VIEWS[key].icon), h('span', null, label))));
+  }, icon(VIEWS[key].icon), h('span', { class: 'lbl' }, label), key === 'relay' ? h('span', { class: 'badge', hidden: true }) : null)));
+  onRelayCount(paintRelayCount);
   initNetwork(el, { navigate, navKeys });
   initSchedule(el);
   el.searchBtn.append(icon('search'));
   el.filterBtn.append(icon('filter'));
   el.fab.append(icon('plus'));
-  el.timerPill = h('button', { class: 'chip on', hidden: true, style: 'height:34px;font-variant-numeric:tabular-nums;font-weight:650', 'aria-label': 'Running timer', onclick: () => openDetail(el.timerPill.dataset.id, { panel: 'time' }) }, icon('timer', 'xs'), h('span'));
+  el.timerPill = h('button', { class: 'chip on timer-pill', hidden: true, style: 'height:34px;font-variant-numeric:tabular-nums;font-weight:650', 'aria-label': 'Running timer', onclick: () => openDetail(el.timerPill.dataset.id, { panel: 'time' }) }, icon('timer', 'xs'), h('span'));
   el.searchBtn.before(el.timerPill);
 
   el.searchBtn.addEventListener('click', () => (searchClose ? searchClose() : openSearch()));
   el.filterBtn.addEventListener('click', () => openFilterSheet(getState(), renderNow));
-  el.searchInput.addEventListener('input', debounce(() => { filter.q = el.searchInput.value; renderNow(); }, 120));
+  el.searchInput.addEventListener('input', typed);
   el.searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') el.searchInput.blur(); });
   el.fab.addEventListener('click', () => {
     if (current === 'board') {
@@ -326,7 +346,7 @@ async function boot() {
       let idx = 0;
       if (boardEl && !wide) { const mid = boardEl.scrollLeft + boardEl.clientWidth / 2; cols.forEach((c, i) => { if (c.offsetLeft <= mid) idx = i; }); }
       quickAdd({ stage: st[idx]?.id });
-    } else quickAdd();
+    } else (VIEWS[current].add?.make || quickAdd)();
   });
   buildNav();
   history.replaceState({ base: true }, '');
@@ -358,7 +378,7 @@ window.slipway = {
     if (!getState()?.meta.onboarded) return;
     closeAllOverlays();
     if (kind === 'new') setTimeout(() => quickAdd(), 250);
-    else navigate(kind === 'focus' || kind === 'network' || kind === 'schedule' ? kind : 'board');
+    else navigate(['focus', 'network', 'schedule', 'relay'].includes(kind) ? kind : 'board');
   },
 };
 const flushAll = () => Promise.all([flush(), flushRelay()]);

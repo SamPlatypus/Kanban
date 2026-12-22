@@ -3,9 +3,11 @@
 // that the board starts as fast as without it. It keeps Relay's people in line
 // with the board's, and gives the board's backup, erase and save-on-exit what
 // they need. If Relay does not open, the board works as usual and says so
-// where it matters.
+// where it matters. The screens (relay/ui) get the board through `host`.
 import { getState, onChange } from './store.js';
-import { debounce, toast } from './ui.js';
+import { debounce, h, icon, toast } from './ui.js';
+import { ago, fmtDateTime } from './model.js';
+import { openDetail } from './actions.js';
 import { toScheduleBoard } from './schedata.js';
 
 /** Relay's store, null until its code is loaded. */
@@ -28,11 +30,70 @@ export async function relayReady() {
 }
 export async function startRelay() {
   onChange((reason) => { if (['replace', 'import', 'restore'].includes(reason)) syncPeople(); }); // another board, other people
-  if (await relayReady()) await syncPeople();
+  if (await relayReady()) { await syncPeople(); await screens(); }
 }
 export const flushRelay = () => relay?.flush();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushRelay(); });
 window.addEventListener('pagehide', () => flushRelay());
+
+// ---------------- screens ----------------
+const about = (a) => ({ id: a.id, name: a.name, emoji: a.emoji, color: a.color, archived: !!a.archived });
+/** @type {Omit<import('../relay/ui/index.js').RelayHost, 'store'>} */
+const host = {
+  apps: () => getState().apps.filter(a => !a.archived).map(about).sort((a, b) => a.name.localeCompare(b.name)),
+  app: (id) => { const a = getState().apps.find(x => x.id === id); return a ? about(a) : null; },
+  openApp: (id) => openDetail(id),
+  syncPeople: () => syncPeople(),
+  ago, date: fmtDateTime,
+};
+let ui = null, drawing = null, query = '', onCount = () => {};
+/** Relay's screens, once it is open; null if it cannot be. */
+async function screens() {
+  if (!(await relayReady())) return null;
+  drawing ||= Promise.all([import('../relay/ui/index.js'), styles()]).then(([m]) => {
+    ui = m.relayUi({ ...host, store: relay });
+    ui.search(query);
+    relay.onChange(() => onCount());
+    onCount();
+  });
+  try { await drawing; } catch (e) { console.warn("Relay's screens could not be loaded", e); drawing = null; return null; }
+  return ui;
+}
+const styles = () => new Promise((done) => {
+  const link = h('link', { rel: 'stylesheet', href: 'relay/ui/relay.css', onload: done, onerror: done });
+  document.head.append(link);
+});
+/** Show the Relay view in `view`, or that it is not available. */
+export function renderRelay(view) {
+  if (ui) { if (!view.querySelector('.relay')) syncPeople(); ui.show(view); return; }
+  if (view.querySelector('.relay-wait')) return;
+  const box = h('div', { class: 'scroll relay-wait' });
+  const open = async () => {
+    box.replaceChildren(h('p', { class: 'muted', style: 'text-align:center;margin-top:28px' }, 'Opening Relay…'));
+    if (await screens()) { if (box.isConnected) renderRelay(view); return; }
+    box.replaceChildren(h('div', { class: 'empty-state', role: 'alert' }, h('div', null, icon('alert')), h('h3', null, "Relay can't open right now"),
+      h('p', null, 'Your notes are kept in a database of their own, and this device did not open it. The rest of Slipway works as usual.'),
+      h('p', { class: 'small-text' }, relay?.error?.message || ''), h('button', { class: 'btn primary', onclick: open }, 'Try again')));
+  };
+  view.replaceChildren(box);
+  open();
+}
+export function searchRelay(q) { query = q; ui?.search(q); }
+/** Write a new note, from the add button. */
+export async function newRelayNote() {
+  const u = await screens();
+  if (u) u.newNote(); else toast("Relay can't open right now");
+}
+/** How many things in Relay need the owner; fn runs whenever that may have changed. */
+export const relayCount = () => ui?.count() || 0;
+export function onRelayCount(fn) { onCount = fn; }
+/** What the app's page shows of Relay: { body, summary }, which fill themselves in. */
+export function relayPanel(app) {
+  const summary = h('span'), body = h('div', null, h('p', { class: 'muted' }, 'Opening Relay…'));
+  const fill = (u) => (u ? u.panel(body, app.id, (text) => { summary.textContent = text; }) : body.replaceChildren(h('p', { class: 'muted' }, "Relay can't open right now. The rest of Slipway works as usual.")));
+  if (ui) fill(ui); else screens().then(fill);
+  return { body, summary };
+}
 
 // ---------------- people ----------------
 /** Everyone the board knows: the AI team, names on apps and Schedule's members. */

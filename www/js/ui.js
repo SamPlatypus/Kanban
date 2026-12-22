@@ -103,6 +103,13 @@ const P = {
   csv: '<rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M4 14.5h16M10 3.5v17"/>',
   bulk: '<path d="M4 8h12M4 12h8M4 16h12M18 13v6M15 16h6"/>',
   wip: '<path d="M4 12h3l2-5 4 10 2-5h5"/>',
+  inbox: '<path d="M3.5 13.5L6.5 5h11l3 8.5V19a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/><path d="M3.5 13.5H9l1.2 2.5h3.6l1.2-2.5h5.5"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+  comment: '<path d="M5.5 4.5h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H12L7.5 20v-3.5h-2a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/>',
+  pin: '<path d="M9 4h6l-.8 6 3.3 3.5h-11L9.8 10zM12 13.5V20.5"/>',
+  heading: '<path d="M6 5v14M18 5v14M6 12h12"/>',
+  bold: '<path d="M7.5 5h5.5a3.4 3.4 0 0 1 0 6.9H7.5zM7.5 11.9h6.3a3.5 3.5 0 0 1 0 7.1H7.5z"/>',
+  fold: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7 9.5l2 2 2-2M13.5 10.5H17M7 15.5h10"/>',
   network: '<circle cx="6" cy="6.5" r="2.5"/><circle cx="18" cy="9" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.45 7l7.1 1.5M6.6 8.9l1.8 6.7M16.2 10.8l-5.4 5.4"/>',
 };
 export function icon(name, cls = '') {
@@ -198,6 +205,7 @@ const root = () => document.getElementById('overlays');
 
 function trapFocusInit(container) {
   setTimeout(() => {
+    if (container.contains(document.activeElement)) return; // a field in it was tapped already
     const target = container.querySelector('[autofocus]') || container;
     if (target === container) container.setAttribute('tabindex', '-1');
     target.focus({ preventScroll: true });
@@ -426,6 +434,7 @@ export function debounce(fn, ms) {
   let t;
   const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
   d.flush = (...a) => { clearTimeout(t); fn(...a); };
+  d.cancel = () => clearTimeout(t);
   return d;
 }
 

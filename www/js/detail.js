@@ -17,6 +17,7 @@ import {
   domainOf, depsOf, linkedApps, domainColor, slugId, netStage, netProgress, DEP_KINDS, DEP_KIND_NAMES, DEP_KIND_LABEL, NET_STAGES,
 } from './netdata.js';
 import { revealOnMap } from './network.js';
+import { relayPanel } from './relay.js';
 
 let current = null; // { id, page, unsub, openPanels:Set, timerInt }
 
@@ -63,7 +64,7 @@ function render(ctx) {
   const refocusKey = ctx.refocus || (body.contains(active) && active.dataset?.focusKey) || null;
   ctx.refocus = null;
   ctx.page.setTitle(app.name);
-  const stage = stageById(state, app.stage);
+  const stage = stageById(state, app.stage), relay = relayPanel(app);
 
   h(clear(body), null,
     hero(app),
@@ -75,6 +76,7 @@ function render(ctx) {
     panel(ctx, 'criteria', 'checklist', `${stage.name} exit criteria`, summaryProgress(app), criteriaPanel(ctx, state, app)),
     panel(ctx, 'verify', 'shield', 'PM verification', verifySummary(app), verifyPanel(state, app)),
     panel(ctx, 'details', 'edit', 'Details', detailsSummary(app), detailsPanel(state, app)),
+    panel(ctx, 'relay', 'inbox', 'Relay', relay.summary, relay.body),
     stageIndex(state, app.stage) <= 1 || ctx.openPanels.has('ice') ? panel(ctx, 'ice', 'bolt', 'Idea score (ICE)', `ICE ${iceScore(app).toFixed(1)}`, icePanel(app)) : null,
     !stage.done || app.test.startedAt ? panel(ctx, 'test', 'users', 'Closed testing', testSummary(state, app), testPanel(state, app)) : null,
     panel(ctx, 'launch', 'rocket', 'Launch & metrics', isLaunched(state, app) ? `Launched ${fmtDate(app.launchedAt)}` : 'Not launched', launchPanel(state, app)),

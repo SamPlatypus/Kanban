@@ -9,7 +9,7 @@
     "test": "npm run test:unit && npm run test:e2e && npm run test:relay && npm run test:network",
     "test:unit": "node --test tests/*.test.mjs tests/network/*.test.mjs tests/relay/*.test.mjs",
     "test:e2e": "node tests/e2e.cjs",
-    "test:relay": "node tests/relay/e2e.mjs",
+    "test:relay": "node tests/relay/e2e.mjs && node tests/relay/view.mjs",
     "test:network": "node tests/network/e2e.mjs",
     "sample": "node scripts/export-sample.mjs",
     "shots:network": "node tests/network/e2e.mjs --shots docs/network",
