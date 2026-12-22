@@ -1,6 +1,6 @@
 {
   "name": "slipway",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "Offline, Android-first studio pipeline: a kanban board and a network map of how your apps share data and tech, over one dataset.",

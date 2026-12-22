@@ -9,7 +9,7 @@ import { sampleState } from './seed.js';
 import { renameScheduleMember } from './schedata.js';
 import { eraseRelay, relayHolds, relaySnapshots, renameInRelay, restoreRelaySnapshot } from './relay.js';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; });
 

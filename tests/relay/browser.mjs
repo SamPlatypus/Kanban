@@ -103,7 +103,7 @@ export const native = () => {
   Object.assign(window, { shared: [], mailed: [], saved: [] });
   window.SlipwayNative = {
     share: (title, text) => { window.shared.push({ title, text }); }, email: (to, subject, body) => { window.mailed.push({ to, subject, body }); },
-    saveFile: (name, type, text) => { window.saved.push({ name, type, text }); }, vibrate() {}, setTheme() {}, version: () => '1.3.0',
+    saveFile: (name, type, text) => { window.saved.push({ name, type, text }); }, vibrate() {}, setTheme() {}, version: () => '1.4.0',
   };
 };
 export const top = (page) => page.locator('.page.in').last();

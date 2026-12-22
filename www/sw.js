@@ -2,7 +2,7 @@
 // app works fully offline. One worker serves every view: the board (this
 // folder), the network map (network/) and Schedule (schedule/). Bump VERSION
 // on every release.
-const VERSION = 'slipway-v1.3.0-2';
+const VERSION = 'slipway-v1.4.0';
 const SHELL = [
   './',
   'index.html',

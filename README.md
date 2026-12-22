@@ -3,18 +3,21 @@
 **An offline, Android-first kanban for a one-person app studio.** Track every app from idea to launch on your phone (30 of them, or 100), with no account, no server and no network.
 
 <p>
-  <img src="docs/board.png" width="16%" alt="Board: Build column with priority, PM verification, due date, platform and assignee badges, and the Board / Network toggle in the top bar">
-  <img src="docs/network.png" width="16%" alt="Network view: the same apps as a map, coloured and shaped by domain and linked by the data and tech they share">
-  <img src="docs/schedule.png" width="16%" alt="Schedule view: the week grid with apps placed as tasks for you and the AI team, and the backlog of unscheduled apps">
-  <img src="docs/detail.png" width="16%" alt="App page: stage rail, focus/timer/pause/block, exit-criteria checklist">
-  <img src="docs/focus.png" width="16%" alt="Focus: KPIs, pinned apps with their next criteria">
-  <img src="docs/insights.png" width="16%" alt="Insights: launch goal and pace, pipeline, launches per month">
-  <img src="docs/apps.png" width="16%" alt="Apps list grouped by stage with progress rings">
+  <img src="docs/board.png" width="24%" alt="Board: Build column with priority, PM verification, due date, platform and assignee badges, and the Board / Network / Schedule / Relay toggle in the top bar">
+  <img src="docs/network.png" width="24%" alt="Network view: the same apps as a map, coloured and shaped by domain and linked by the data and tech they share">
+  <img src="docs/schedule.png" width="24%" alt="Schedule view: the week grid with apps placed as tasks for you and the AI team, and the backlog of unscheduled apps">
+  <img src="docs/relay.png" width="24%" alt="Relay view: Grok's answer to a handoff to review, a handoff waiting for Claude, and notes">
+  <img src="docs/detail.png" width="24%" alt="App page: stage rail, focus/timer/pause/block, exit-criteria checklist">
+  <img src="docs/focus.png" width="24%" alt="Focus: KPIs, pinned apps with their next criteria">
+  <img src="docs/insights.png" width="24%" alt="Insights: launch goal and pace, pipeline, launches per month">
+  <img src="docs/apps.png" width="24%" alt="Apps list grouped by stage with progress rings">
 </p>
 
 Most kanban tools assume a team with one project. A solo studio has the opposite problem: many small apps, one person, and a long road between "nice idea" and "live on the Play Store". Slipway treats each **app** as a card. It moves through **Idea → Build → Test → Market-Ready → Launched**, and each stage has a real checklist for getting out of it.
 
-A **Board / Network / Schedule** toggle in the top bar switches the board for a **network map** of the same apps, linked by the data and tech they share, or for a **week schedule** that plans them across you and your AI team. All three views read and write one dataset (see [Network view](#network-view) and [Schedule view](#schedule-view)).
+A **Board / Network / Schedule / Relay** toggle in the top bar switches the board for a **network map** of the same apps, linked by the data and tech they share, or for a **week schedule** that plans them across you and your AI team. These three views read and write one dataset (see [Network view](#network-view) and [Schedule view](#schedule-view)). The fourth, **Relay**, holds your notes, the work you hand to people and AI agents, and what they should all remember (see [Relay view](#relay-view)).
+
+On a phone the toggle shows icons; on a wider screen it shows names.
 
 ---
 
@@ -25,6 +28,7 @@ A **Board / Network / Schedule** toggle in the top bar switches the board for a 
 - [Features](#features)
 - [Network view](#network-view)
 - [Schedule view](#schedule-view)
+- [Relay view](#relay-view)
 - [Make it yours](#make-it-yours)
 - [Your data](#your-data)
 - [Gestures and shortcuts](#gestures-and-shortcuts)
@@ -100,7 +104,7 @@ Set a target, for example "30 apps by Dec 31, 2027". **Insights** then shows the
 **Board**
 - Swipeable columns that snap into place, plus stage chips to jump between them. On tablets and desktop all columns sit side by side.
 - **Drag & drop by touch:** long-press to lift a card, drag across columns, and the board pages sideways at the edge. Cards keep a manual order, or you can sort by priority, ICE, due date, last update, age or name.
-- **Long-press without moving** opens quick actions: move to stage, due date, assign, PM verification, focus, timer, pause, block, duplicate, archive.
+- **Long-press without moving** opens quick actions: move to stage, due date, assign, PM verification, focus, timer, pause, block, hand off, duplicate, archive.
 - **Badges:** priority (P1 / P2 / P3, plus *Low* for P4), one per platform (Android, iOS, Web…), one per assignee, the due-date status, and PM pass/fail.
 - Cards show only what you choose: pitch, priority, platforms, assignees, PM verification, due date, checklist progress, next criterion, days in stage, ICE, tags, version, GitHub repo (plain text), file paths (plain text; off by default).
 - Quick add from the FAB or a column's **+**. **Bulk add** creates one app per line from a list of ideas (`Name — pitch`).
@@ -117,6 +121,7 @@ Set a target, for example "30 apps by Dec 31, 2027". **Insights** then shows the
   - ICE sliders and the closed-test countdown
   - launch info and metrics: installs, rating, revenue
   - links: repo, store listing, privacy policy…
+  - Relay: the app's notes, handoffs and memory, and a *Hand off…* button
   - notes, time log, and the devlog timeline
 - **Share as Markdown**, duplicate, archive with a reason (not worth building, merged into another app, market too crowded, lost interest, technical blocker, or your own), delete.
 
@@ -133,7 +138,7 @@ Set a target, for example "30 apps by Dec 31, 2027". **Insights** then shows the
 **Android integration (APK)**
 - The back button closes sheets and pages first, then returns to the board.
 - Launcher shortcuts: *New idea*, *Focus*, *Board*.
-- **Share to Slipway** from any app (a Play Store link, a note, a tweet) opens a pre-filled new idea.
+- **Share to Slipway** from any app (a Play Store link, a note, a tweet) opens a pre-filled new idea, or keeps the whole text as a note in Relay. An AI app's answer to a handoff goes straight to that handoff.
 - Backups are saved through the system file picker, so you can save them to Drive. Restores read from it too.
 - The status and navigation bars follow the app's theme, and text follows the system font size. The app goes edge-to-edge on Android 15.
 
@@ -192,6 +197,44 @@ The **Board / Network** toggle in the top bar switches between the kanban and a 
 
 ---
 
+## Relay view
+
+**Relay** in the top-bar toggle is for working with others: notes, handoffs to teammates and AI agents, and a shared memory. It works offline like the rest. Slipway has no server and cannot reach Claude or Grok itself, so Relay writes the text, you send it with the share sheet, copy, email or a file, and the answer comes back by sharing or pasting it.
+
+What needs you comes first (answers to review, unread notes, suggested changes), then what is waiting for others, then the rest. The toggle shows how many things need you.
+
+**Hand something off**
+1. Tap **Hand off…** in Relay, on an app's page, or in a card's long-press menu. Pick who it is for and say what is needed. The goal, what was done lately and the next step are filled in from the app.
+2. Relay shows the **brief** before it leaves: what is needed, the app's facts and open exit criteria, and the memory that applies. Change it if you like. Exactly that text goes out.
+3. Send it with **Share**, **Copy**, **Email** or **File**. The handoff now waits for its answer. Android does not say whether something was really sent, so Relay only says *Shared* or *Opened in your mail app*, and *Undo* or *It didn't go out* takes it back.
+4. **Share the answer to Slipway**, or paste it in the handoff. Each brief carries a short code and asks for it at the top of the answer; that is how Relay finds the right handoff. The full text is attached for you to review. Nothing is accepted by itself.
+5. **Accept** it, ask again, or hand the next step on. From the answer you can tick exit criteria, set the app's next step, add to its devlog, reassign it or save something to memory. Each is a button; Relay never changes the board by itself.
+
+**Notes** are written in Markdown, about an app or about nothing in particular, for yourself or for one or more people, with comments. Someone else's words say so: *Grok, pasted by you*. Drafts are saved as you type, and earlier versions are kept.
+
+**Memory** is a list of short entries (decisions, plans, facts, preferences, research) for the whole studio, a space or an app. Every brief includes the ones that apply. Two entries that contradict each other are both shown until you choose.
+
+**Spaces** group notes. Nothing in a **private** space ever goes into a brief, a share, an email or a packet. It is only in your own full backup.
+
+**Share with a teammate:** a note goes out as Markdown or plain text, or as a **packet**, a file for someone who has Slipway too. **Packets** in Relay makes one from an app, a space or everything, and imports the ones you get. Before importing it says what would change. What a packet may change depends on the sender's role, which is set in Schedule under *Studio → Team*:
+
+| The sender is | Their new notes and comments | Their changes to what you have |
+|---|---|---|
+| Owner (you, from your other device) or collaborator | added | made |
+| Reviewer, AI agent, or not on your team | added | wait as suggestions: *Take it* or *Turn it down* |
+| Observer | left out | left out |
+
+- If a note changed on both sides, both versions are kept and you choose. Importing the same packet twice changes nothing, and what you deleted stays deleted.
+- A new memory entry from a reviewer or an agent is a suggestion as well, because memory goes into every brief. A change to a space is always one, unless the packet is your own.
+- Whoever made a handoff says whether it is waiting, accepted or cancelled, so that alone comes through from a reviewer or an agent too.
+- A packet is not signed or encrypted. Import only packets from people you know, and send them the way you would send any other private file.
+
+People come from the board: the AI team, the names in *Assigned to*, and Schedule's members. Renaming someone there renames them in Relay. Someone who is removed keeps their notes. Email addresses you type in Relay stay on the device and in your full backup.
+
+`?view=relay` opens Relay directly, and the installed web app has a *Relay* shortcut.
+
+---
+
 ## Make it yours
 
 Everything under **Settings**:
@@ -209,8 +252,9 @@ Everything under **Settings**:
 
 - **Stored only on the device**, in IndexedDB (with a localStorage fallback). There is no account, no sync and no analytics. The app asks the browser to make storage *persistent* so Android will not evict it; Settings shows whether that was granted.
 - **Automatic snapshots:** one per day you use the app, plus one before every import, restore, sample load and erase. The last 10 of each kind are kept and can be restored from *Settings → Automatic snapshots*.
+- **Relay keeps its data apart** from the board, in a database of its own (`slipway-relay`), so undoing something on the board or restoring one of its snapshots never takes notes with it. Relay keeps its own copies before every erase, import and restore. The last 5 are in the same list in Settings.
 - **Undo:** most changes show an *Undo* toast.
-- **Backups:** *Settings → Back up now* saves a complete `slipway-backup-YYYY-MM-DD.json`. Restoring offers **Merge** (keeps the newer copy of each app) or **Replace**. A reminder appears on the Focus tab when your last backup is older than the number of days you set (default 7).
+- **Backups:** *Settings → Back up now* saves a complete `slipway-backup-YYYY-MM-DD.json`. Restoring offers **Merge** (keeps the newer copy of each app) or **Replace**. The file includes Relay under the key `relay`; *Merge* keeps both texts of a note that changed on both sides, and a backup without that key leaves Relay as it is. A reminder appears on the Focus tab when your last backup is older than the number of days you set (default 7).
 - **CSV export** for spreadsheets, and a **Markdown** summary of the whole board for notes or a devlog. The CSV keeps its original columns in the same order; due status, assignees, GitHub, file paths and PM verification are added at the end, then domain and shared data and tech.
 - **Older backups still restore:** apps saved before a field existed get empty defaults for it.
 - **One schema for every view.** The board's data format is the master. The map's extra fields were added to it as optional fields: the `domains` and `deps` catalogs at the top level, and `domain`, `deps`, `next` and `progress` on each app. A backup without them restores as before, and an app without them is still on the map, unlinked and under *No domain*. Schedule adds one optional top-level field, `schedule` (see [Schedule view](#schedule-view)); a board without it shows every app in Schedule, unscheduled. A *Merge* restore takes the backup's `schedule` when this board has none.
@@ -228,8 +272,8 @@ Back up before you uninstall the app or clear its data; both delete everything. 
 | Long-press a card, then let go | Quick actions menu |
 | Swipe down on a sheet, or press Back | Close it |
 | Long-press a row in Apps | Start bulk selection |
-| <kbd>N</kbd> | New app (on the map too) |
-| <kbd>/</kbd> | Search (on the map, the map's search) |
+| <kbd>N</kbd> | New app (on the map too); in Relay, a new note |
+| <kbd>/</kbd> | Search (on the map, the map's search; in Relay, notes and memory) |
 | <kbd>1</kbd>–<kbd>5</kbd> | Board, Apps, Focus, Insights, Settings (on the map too) |
 | <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> on a card | Move it to the previous or next stage |
 | <kbd>Esc</kbd> | Close the top sheet or page (in Schedule, its top sheet or dialog) |
@@ -240,16 +284,16 @@ The map keeps its own keys as well (fit, zoom, pan, reheat, freeze, the apps tab
 
 ## Development
 
-No framework and no build step for the board and the map: plain ES modules, a stylesheet per view, and one service worker. Node is only used for the dev server, the tests and writing the sample file. Schedule is the exception: it is built from Kotlin in `schedule/` with Gradle (JDK 17+), and the build is committed in `www/schedule/`, so `www/` stays the whole app. See [schedule/README.md](schedule/README.md).
+No framework and no build step for the board, the map and Relay: plain ES modules, a stylesheet per view, and one service worker. Node is only used for the dev server, the tests and writing the sample file. Schedule is the exception: it is built from Kotlin in `schedule/` with Gradle (JDK 17+), and the build is committed in `www/schedule/`, so `www/` stays the whole app. See [schedule/README.md](schedule/README.md).
 
 ```bash
 npm install                # Playwright, for the tests
 npm start                  # http://localhost:8080 (the map on its own: /network/)
 npm test                   # all four suites below
-npm run test:unit          # node:test: shared data mapping, sample file, offline cache, the map's graph, layout, search, schema and storage, Relay's core
+npm run test:unit          # node:test: shared data mapping, sample file, offline cache, the map's graph, layout, search, schema and storage, Relay's core and the boundaries between its folders
 npm run test:e2e           # end-to-end tests on an emulated Pixel 7 (touch input)
 SHOTS=1 npm run test:e2e   # ...and save screenshots to tests/screenshots/
-npm run test:relay         # Relay in the browser: saving, backup, erase, restore, two tabs, a database that won't open
+npm run test:relay         # Relay in the browser: storage and backup, its screens, handoffs and memory, sharing and packets between two phones
 npm run test:network       # the map's own end-to-end checks: phone, desktop, offline reload, 1,500-app frame rate
 npm run shots:network      # ...and rewrite the map's screenshots in docs/network/
 npm run sample             # rewrite docs/combined-sample-data.json
@@ -269,6 +313,19 @@ The e2e suite (`tests/e2e.cjs`) runs 38 tests against the real app in headless C
 - the native bridge contract with a fake `SlipwayNative` (the same calls the APK makes)
 - no console errors
 
+Relay's browser tests (`tests/relay/*.mjs`, 64 in four files) use a fake `SlipwayNative` too, and separate browser profiles as separate phones. Add part of a test's name to run only that one: `node tests/relay/sharing.mjs "never met"`.
+
+### How Relay is built
+
+Relay is a module with its own folders, so that it can be changed, or lifted out, without touching the board. A unit test checks who imports what.
+
+- `relay/core/` holds the rules: records, merging, packets, briefs, matching answers, search. It knows no page, no storage and no board. A record is a graph of versions, so a conflict is found by which version an edit was based on, never by comparing clocks.
+- `relay/ui/` holds the screens. From the board it uses only the UI kit, `js/ui.js`.
+- `relay/ways/` holds one file for each way out of the phone. **To add one,** such as an online service, write a file like `copy.js` and add it to the list in `ways/index.js`.
+- `js/relay.js` is the only file that knows both sides. It gives the screens the apps, the people and the device's features; the contract is the `RelayHost` typedef in `relay/ui/index.js`.
+
+Text from outside is never put on the page as HTML. Markdown is built from DOM nodes, links are limited to `http`, `https` and `mailto`, and pictures from the web are shown as links, because loading one would be a network request.
+
 ### Building the APK
 
 Requires JDK 17+ and the Android SDK (platform 35). Point `ANDROID_HOME` at the SDK, or create `android/local.properties` with `sdk.dir=...`.
@@ -284,7 +341,7 @@ The `www/` folder **is** the app. Gradle packages it directly as the APK's asset
 The wrapper (`MainActivity.java`, with no dependencies) does the following:
 - serves those assets from `https://appassets.androidplatform.net/` so IndexedDB and ES modules behave as they do on the web
 - opens external links in the browser
-- exposes a small `SlipwayNative` bridge: save a file, share text, vibrate, theme the system bars
+- exposes a small `SlipwayNative` bridge: save a file, share text, open the mail app with a message filled in, vibrate, theme the system bars
 - forwards share intents and launcher shortcuts to the web app
 - flushes pending writes when the app goes to the background
 
@@ -299,7 +356,7 @@ The wrapper (`MainActivity.java`, with no dependencies) does the following:
 
 ### Releasing a new version
 
-1. Bump `APP_VERSION` in `www/js/settings.js` and `VERSION` in `www/sw.js`. Changing the service-worker version is what makes installed PWAs show "A new version is ready". The one service worker caches the board and the map, so this one `VERSION` covers both. A new file must also be added to `SHELL` in `sw.js`; a unit test checks that list against `www/`.
+1. Bump `APP_VERSION` in `www/js/settings.js`, `version` in `package.json` and `VERSION` in `www/sw.js`. Changing the service-worker version is what makes installed PWAs show "A new version is ready". The one service worker caches every view, so this one `VERSION` covers them all. A new file must also be added to `SHELL` in `sw.js`; a unit test checks that list against `www/`.
 2. Bump `versionCode` and `versionName` in `android/app/build.gradle`.
 3. If anything under `schedule/` changed, run `npm run build:schedule` and commit `www/schedule/` and `sw.js` with it.
 
@@ -329,6 +386,11 @@ www/                    the app (also the APK's assets)
   js/netdata.js         shared data: board ⇄ map conversion, optional network fields
   js/schedule.js        Schedule view: frames Team Scheduler, its storage and back button
   js/schedata.js        shared data: board ⇄ Team Scheduler board, the optional schedule field
+  js/relay.js           Relay view: gives Relay the board's apps, people and the device; backup, erase and restore
+  relay/store.js        Relay's own database, drafts, snapshots, other tabs
+  relay/core/           Relay's rules: records, merging, packets, briefs, answers, memory, Markdown, search
+  relay/ui/             Relay's screens and stylesheet
+  relay/ways/           the ways out of the phone: share sheet, copy, email, file
   network/              the network map (index.html, src/, styles/, icons/; see docs/network/)
   schedule/             Schedule: Team Scheduler compiled to WebAssembly (written by npm run build:schedule)
   sw.js                 offline cache for every view
@@ -339,6 +401,7 @@ docs/combined-sample-data.json   the full sample studio, for reference
 tests/e2e.cjs           end-to-end tests
 tests/*.test.mjs        unit tests: shared data (map and schedule) and sample file, offline cache
 tests/network/          the map's unit and end-to-end tests
+tests/relay/            Relay's unit tests (*.test.mjs) and browser tests (*.mjs)
 scripts/serve.cjs       dev server
 scripts/export-sample.mjs   writes docs/combined-sample-data.json
 scripts/network-icons.mjs   renders the map's icons
