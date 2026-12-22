@@ -28,7 +28,9 @@ const tests = {
       const p = await phone({ size: { width, height: 760 } });
       await addNotes(p.page, [['One', 'x']]);
       await inRelay(p.page, ({ relay }) => relay.save({ unread: [relay.book.live('note')[0].id] }));
-      for (const timer of [0, 59 * 60e3, 11 * 3600e3]) {
+      // DejaVu Sans is about as wide as a phone's font gets.
+      for (const [timer, font] of [[0, ''], [59 * 60e3, ''], [11 * 3600e3, ''], [0, 'DejaVu Sans'], [11 * 3600e3, 'DejaVu Sans']]) {
+        await p.page.evaluate((f) => { document.body.style.fontFamily = f && `"${f}"`; }, font);
         await p.page.evaluate(async (ms) => { const s = await import('/js/store.js'); s.update((x) => { x.apps[0].time.running = ms ? Date.now() - ms : null; }); }, timer);
         for (const view of ['board', 'network', 'schedule', 'relay', 'list', 'insights', 'settings', 'focus']) {
           await p.page.evaluate((v) => window.slipway.navigate(v), view);
@@ -40,7 +42,7 @@ const tests = {
             const level = [...document.querySelectorAll('#viewToggle, .topbar-actions > *')].filter(shown).map((e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
             return { parts, level: Math.max(...level) - Math.min(...level), cut: shown(title) && title.scrollWidth > title.clientWidth + 1, wide: document.documentElement.scrollWidth, title: shown(title) && title.scrollWidth <= title.clientWidth + 1, named: [...document.querySelectorAll('#viewToggle > button')].map(b => b.getAttribute('aria-label')), pressed: document.querySelector('#viewToggle [aria-pressed="true"]')?.dataset.view };
           });
-          const where = `${view} at ${width} px, timer ${timer / 60e3} min`;
+          const where = `${view} at ${width} px, timer ${timer / 60e3} min${font && `, in ${font}`}`;
           assert(seen.wide <= width && seen.parts.every(x => x.left >= 0 && x.right <= width + 0.5), `${where}: off the screen: ${JSON.stringify(seen.parts)}`);
           assert(seen.parts.every((x, i) => !i || x.left >= seen.parts[i - 1].right - 1.5), `${where}: on top of each other: ${JSON.stringify(seen.parts)}`);
           same(seen.named, ['Board', 'Network', 'Schedule', 'Relay, 1 needs you'], where);
