@@ -250,9 +250,10 @@ function removeIn(state, name) {
  * Write a board saved in Schedule back to the board (mutates `state`).
  * `base` is the board Schedule last read: a shared field is written to its app
  * only when Schedule changed it, so a change made on the board in the meantime
- * is not undone. Returns the ids of the apps that changed.
+ * is not undone. `onRename(from, to)` hears of each member with a new name.
+ * Returns the ids of the apps that changed.
  */
-export function applyScheduleBoard(state, board, base, { now = Date.now() } = {}) {
+export function applyScheduleBoard(state, board, base, { now = Date.now(), onRename } = {}) {
   const before = base || toScheduleBoard(state);
   const changed = new Set();
 
@@ -266,6 +267,7 @@ export function applyScheduleBoard(state, board, base, { now = Date.now() } = {}
       if (m.kind === 'AI_AGENT' && !(state.settings.team || []).some(n => same(n, m.name))) state.settings.team = [...(state.settings.team || []), m.name];
     } else if (was.name !== m.name) {
       renameIn(state, was.name, m.name);
+      onRename?.(was.name, m.name);
       for (const a of state.apps) if (assignees(a).some(n => same(n, m.name))) changed.add(a.id);
     }
   }

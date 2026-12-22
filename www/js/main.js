@@ -15,6 +15,7 @@ import { configure, quickAdd } from './actions.js';
 import { filter, isFiltering, matches, openFilterSheet, renderFilterBar, filterCount } from './filters.js';
 import { sampleState } from './seed.js';
 import { importBackup } from './io.js';
+import { startRelay, flushRelay } from './relay.js';
 import { initNetwork, renderNetwork, hideNetwork, focusMapSearch } from './network.js';
 import { initSchedule, renderSchedule, hideSchedule, leaveSchedule } from './schedule.js';
 
@@ -256,7 +257,7 @@ function registerSW() {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!reloadRequested) return;
     reloadRequested = false;
-    flush().then(() => location.reload());
+    flushAll().then(() => location.reload());
   });
 }
 
@@ -345,6 +346,7 @@ async function boot() {
   handleLaunchParams();
   registerSW();
   document.body.dataset.ready = '1';
+  startRelay(); // after the board is up, which does not depend on it
 }
 
 window.addEventListener('error', (e) => console.error('Slipway error:', e.error || e.message));
@@ -359,5 +361,6 @@ window.slipway = {
     else navigate(kind === 'focus' || kind === 'network' || kind === 'schedule' ? kind : 'board');
   },
 };
-window.slipwayFlush = () => flush();
+const flushAll = () => Promise.all([flush(), flushRelay()]);
+window.slipwayFlush = flushAll;
 boot();

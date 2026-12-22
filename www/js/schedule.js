@@ -15,6 +15,7 @@ import { getState, update, onChange } from './store.js';
 import { h, registerOverlay } from './ui.js';
 import { downloadFile, shareText, pickFile } from './io.js';
 import { toScheduleBoard, applyScheduleBoard, importSchedule, resetSchedule } from './schedata.js';
+import { renameInRelay } from './relay.js';
 
 let el = null;
 let frame = null;
@@ -87,7 +88,7 @@ const host = {
   write(json) {
     const board = JSON.parse(json);
     const from = base;
-    change(s => { applyScheduleBoard(s, board, from); });
+    change(s => { applyScheduleBoard(s, board, from, { onRename: renameInRelay }); });
     base = board;
     notify(); // only if something else changed the board since Schedule read it
   },

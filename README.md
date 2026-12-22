@@ -245,10 +245,11 @@ No framework and no build step for the board and the map: plain ES modules, a st
 ```bash
 npm install                # Playwright, for the tests
 npm start                  # http://localhost:8080 (the map on its own: /network/)
-npm test                   # all three suites below
-npm run test:unit          # node:test: shared data mapping, sample file, offline cache, the map's graph, layout, search, schema and storage
+npm test                   # all four suites below
+npm run test:unit          # node:test: shared data mapping, sample file, offline cache, the map's graph, layout, search, schema and storage, Relay's core
 npm run test:e2e           # end-to-end tests on an emulated Pixel 7 (touch input)
 SHOTS=1 npm run test:e2e   # ...and save screenshots to tests/screenshots/
+npm run test:relay         # Relay in the browser: saving, backup, erase, restore, two tabs, a database that won't open
 npm run test:network       # the map's own end-to-end checks: phone, desktop, offline reload, 1,500-app frame rate
 npm run shots:network      # ...and rewrite the map's screenshots in docs/network/
 npm run sample             # rewrite docs/combined-sample-data.json
@@ -294,7 +295,7 @@ The wrapper (`MainActivity.java`, with no dependencies) does the following:
 
 ### CI
 
-`.github/workflows/android.yml` runs all the tests (`npm test`: unit, board e2e and map e2e) and builds the APK on every push, and uploads the APK as an artifact. Its `schedule` job runs Team Scheduler's engine tests on the JVM and on WebAssembly and builds Schedule from source. `.github/workflows/pages.yml` deploys `www/` to GitHub Pages from the default branch, board and map together. Pushes to other branches start it too, but skip the deploy.
+`.github/workflows/android.yml` runs all the tests (`npm test`: unit, board e2e, Relay e2e and map e2e) and builds the APK on every push, and uploads the APK as an artifact. Its `schedule` job runs Team Scheduler's engine tests on the JVM and on WebAssembly and builds Schedule from source. `.github/workflows/pages.yml` deploys `www/` to GitHub Pages from the default branch, board and map together. Pushes to other branches start it too, but skip the deploy.
 
 ### Releasing a new version
 

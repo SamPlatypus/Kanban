@@ -115,7 +115,7 @@ function cleanVersions(type, raw, known) {
   for (const x of raw) {
     if (!isObj(x) || !isId(x.v) || known.has(x.v)) throw new RelayError('Bad version.');
     // Every parent has to come first. That also rules out loops.
-    if (!Array.isArray(x.parents) || x.parents.length > LIMITS.versions || !x.parents.every(p => known.has(p))) throw new RelayError('A version based on one that is missing.');
+    if (!Array.isArray(x.parents) || !x.parents.every(p => known.has(p))) throw new RelayError('A version based on one that is missing.');
     known.add(x.v);
     const v = { v: x.v, parents: [...new Set(x.parents)] };
     if (x.data !== undefined) {
@@ -129,11 +129,12 @@ function cleanVersions(type, raw, known) {
 /**
  * A record from outside (a packet, a backup), checked field by field. Throws a
  * RelayError if anything is wrong. `local` also reads the fields that never
- * travel: suggestions and turned-down ones.
+ * travel (suggestions and turned-down ones), and takes any number of versions,
+ * so that the owner's own backup can always be read.
  */
 export function cleanRecord(raw, { local = false } = {}) {
   if (!isObj(raw) || !isId(raw.id) || !TYPES.includes(raw.type) || !Array.isArray(raw.versions)) throw new RelayError('Not a Relay record.');
-  if (raw.versions.length > LIMITS.versions) throw new RelayError('A record with too many versions.');
+  if (!local && raw.versions.length > LIMITS.versions) throw new RelayError('A record with too many versions.');
   const known = new Set();
   const out = { id: raw.id, type: raw.type, created: stampOf(raw.created), versions: cleanVersions(raw.type, raw.versions, known) };
   if (heads(out).some(h => !h.data)) throw new RelayError('A record without its latest text.');

@@ -197,9 +197,10 @@ export function planImport(book, packet, { sender, same = {}, at = Date.now() } 
 
 /**
  * Work out who in the packet is who here: by id, by what the owner said, then
- * by name. The rest are added as guests with a cautious role.
+ * by name. The rest are added as guests with a cautious role, or with all that
+ * is known about them when the list is `full` (the owner's own backup).
  */
-function joinPeople(book, packet, senderId, same) {
+export function joinPeople(book, packet, senderId, same, { full = false } = {}) {
   const people = book.people.map(p => ({ ...p, aliases: [...p.aliases] }));
   const byId = new Map(people.map(p => [p.id, p]));
   const known = new Map(people.flatMap(p => [[p.id, p], ...p.aliases.map(a => [a, p])]));
@@ -211,7 +212,7 @@ function joinPeople(book, packet, senderId, same) {
     // Everyone's own name starts as "You", so that name says nothing.
     if (!p && !sameName(q.name, 'You')) p = people.find(x => !x.gone && x.kind === q.kind && sameName(x.name, q.name)) || people.find(x => x.kind === q.kind && sameName(x.name, q.name));
     if (!p) {
-      p = person({ id: q.id, name: q.name, kind: q.kind, guest: true });
+      p = person(full ? { ...q, aliases: [] } : { id: q.id, name: q.name, kind: q.kind, guest: true });
       people.push(p); byId.set(p.id, p); known.set(p.id, p); changed = true;
     }
     for (const id of [q.id, ...q.aliases]) if (isId(id)) link(p, id);

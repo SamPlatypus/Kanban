@@ -7,6 +7,7 @@ import { SWATCHES, SORTS, uid, ensureChecklist, emptyState, fmtDateTime, ago, de
 import { exportBackup, importBackup, exportCsv, shareText, boardToMarkdown } from './io.js';
 import { sampleState } from './seed.js';
 import { renameScheduleMember } from './schedata.js';
+import { eraseRelay, relayHolds, relaySnapshots, renameInRelay, restoreRelaySnapshot } from './relay.js';
 
 export const APP_VERSION = '1.3.0';
 let installPrompt = null;
@@ -160,6 +161,7 @@ function listEditor(title, key, appField, rerender) {
               else if (a[appField] === val) a[appField] = nv;
             }
           });
+          if (key === 'team') renameInRelay(val, nv);
           draw();
         });
         return h('div', { class: 'le-row' }, h('div', { class: 'grow', style: 'flex:1' }, input),
@@ -286,7 +288,7 @@ async function snapshotsSheet() {
   const body = h('div', null, h('p', { class: 'msg' }, 'Loading…'));
   const sheet = openSheet({ title: 'Automatic snapshots', body });
   const draw = async () => {
-    const snaps = await listSnapshots();
+    const [snaps, notes] = await Promise.all([listSnapshots(), relaySnapshots()]);
     if (sheet.closed) return;
     const label = (k) => k.startsWith('day-') ? 'Daily' : k.startsWith('pre-') ? 'Before ' + k.split('-')[1] : 'Manual';
     sheet.setBody(h('div', null,
@@ -298,7 +300,16 @@ async function snapshotsSheet() {
             await restoreSnapshot(sn.key); sheet.close(); toast('Snapshot restored');
           }
         },
-      }, h('span', { class: 'ic' }, icon('history')), h('div', { class: 'txt' }, h('div', { class: 't' }, `${label(sn.key)} · ${fmtDateTime(sn.at)}`), h('div', { class: 's' }, `${sn.apps} apps`)), icon('restore', 'sm')))) : h('p', { class: 'muted' }, 'No snapshots yet.')));
+      }, h('span', { class: 'ic' }, icon('history')), h('div', { class: 'txt' }, h('div', { class: 't' }, `${label(sn.key)} · ${fmtDateTime(sn.at)}`), h('div', { class: 's' }, `${sn.apps} apps`)), icon('restore', 'sm')))) : h('p', { class: 'muted' }, 'No snapshots yet.'),
+      notes.length ? h('div', { class: 'group-title' }, 'Relay') : null,
+      notes.length ? h('p', { class: 'msg small-text' }, 'Relay keeps its own copy of your notes before every erase, import and restore (last 5). Restoring one leaves the board as it is.') : null,
+      notes.length ? h('div', { class: 'group', style: 'margin:0' }, notes.map(sn => h('button', {
+        class: 'item', onclick: async () => {
+          if (!(await confirmDialog({ title: 'Restore these notes?', message: `Replaces everything in Relay with the copy from ${fmtDateTime(sn.at)} (${sn.holds}). What Relay holds now is copied first. The board stays as it is.`, confirm: 'Restore' }))) return;
+          try { await restoreRelaySnapshot(sn.key); } catch (e) { toast(`Couldn't restore the notes. ${e.message}`, { duration: 8000 }); return; }
+          sheet.close(); toast('Relay restored');
+        },
+      }, h('span', { class: 'ic' }, icon('history')), h('div', { class: 'txt' }, h('div', { class: 't' }, `Before ${sn.why} · ${fmtDateTime(sn.at)}`), h('div', { class: 's' }, sn.holds)), icon('restore', 'sm')))) : null));
   };
   draw();
 }
@@ -313,13 +324,22 @@ async function loadSample() {
   toast('Sample studio loaded');
 }
 async function eraseAll() {
-  const ok = await confirmDialog({ title: 'Erase all data?', message: 'Deletes every app and resets settings. A snapshot is kept on this device (Settings → Automatic snapshots) in case you change your mind.', confirm: 'Erase everything', danger: true });
+  const holds = await relayHolds();
+  const ok = await confirmDialog({ title: 'Erase all data?', message: `Deletes every app${holds ? `, ${holds} in Relay` : ''} and resets settings. A snapshot is kept on this device (Settings → Automatic snapshots) in case you change your mind.`, confirm: 'Erase everything', danger: true });
   if (!ok) return;
+  // Relay first: its erase and its snapshot are one step, so if there is no room for the copy nothing is lost.
+  let relayErased;
+  try { relayErased = await eraseRelay(); } catch (e) {
+    console.warn('Relay erase failed', e);
+    toast("Nothing was erased: there was no way to keep a copy of Relay's notes. Free some space or back up now.", { duration: 8000 });
+    return;
+  }
   await snapshot('pre-erase-' + Date.now()).catch(() => {});
   const fresh = emptyState();
   fresh.meta.onboarded = true;
   setState(fresh, 'replace');
-  toast('All data erased');
+  if (relayErased) toast('All data erased');
+  else toast("The board is erased. Relay can't be opened right now, so its notes are still on this device.", { duration: 8000 });
 }
 
 function tipsSheet() {

@@ -56,6 +56,9 @@ const SHELL = [
   'js/schedata.js',
   'js/schedule.js',
   // Relay
+  'js/relay.js',
+  'relay/store.js',
+  'relay/core/backup.js',
   'relay/core/book.js',
   'relay/core/brief.js',
   'relay/core/handoff.js',

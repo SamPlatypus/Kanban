@@ -4,6 +4,7 @@ import { getState, setState, snapshot, update, migrate } from './store.js';
 import { toast, confirmDialog } from './ui.js';
 import { ymd, stageById, progress, PRIORITIES, totalMinutes, iceScore, fmtDate, daysInStage, dueInfo, assignees, filePaths, VERIFY } from './model.js';
 import { mergeCatalogs, domainOf, depsOf } from './netdata.js';
+import { relayBackup, relayReady, readRelayPart, restoreRelay } from './relay.js';
 
 const native = () => window.SlipwayNative;
 
@@ -26,12 +27,14 @@ export async function shareText(title, text) {
 }
 
 // ---------------- Backup ----------------
-export function exportBackup() {
+export async function exportBackup() {
+  const relay = relayBackup() || (await relayReady() ? relayBackup() : undefined); // no wait once Relay is open
   const state = getState();
-  const payload = { app: 'slipway', exportedAt: new Date().toISOString(), ...state };
+  const payload = { app: 'slipway', exportedAt: new Date().toISOString(), ...state, relay };
   downloadFile(`slipway-backup-${ymd()}.json`, 'application/json', JSON.stringify(payload, null, 1));
   update(s => { s.meta.lastBackupAt = Date.now(); });
-  toast('Backup saved — keep it somewhere safe (Drive, email, PC)');
+  if (relay) toast('Backup saved — keep it somewhere safe (Drive, email, PC)');
+  else toast("Backup saved, but without Relay: its notes can't be opened right now", { duration: 8000 });
 }
 
 export function pickFile(accept = '.json,application/json') {
@@ -56,23 +59,29 @@ export async function importBackup() {
   let data;
   try { data = JSON.parse(text); } catch { toast('That file is not valid JSON'); return; }
   if (!data || !Array.isArray(data.apps)) { toast('Not a Slipway backup (no apps found)'); return; }
-  const incoming = migrate(data);
+  // Relay keeps its own data: its part must not end up in the board's state.
+  const { relay: relayData, ...boardData } = data;
+  const incoming = migrate(boardData);
+  const relay = await readRelayPart(relayData);
   const state = getState();
+  const exported = Date.parse(data.exportedAt);
   const choice = await confirmDialog({
     title: 'Restore backup',
-    message: `Backup has ${incoming.apps.length} apps (exported ${data.exportedAt ? fmtDate(data.exportedAt, { year: true }) : 'unknown date'}). You have ${state.apps.length} now. Merge keeps the newer version of each app; Replace swaps everything (a snapshot of your current data is kept).`,
+    message: `Backup has ${incoming.apps.length} apps (exported ${exported ? fmtDate(exported, { year: true }) : 'unknown date'}). You have ${state.apps.length} now. Merge keeps the newer version of each app; Replace swaps everything (a snapshot of your current data is kept).${relay.about}`,
     confirm: 'Replace all',
     alt: 'Merge',
   });
   if (!choice) return;
   await snapshot('pre-import-' + Date.now()).catch(() => {});
+  const { text: relayText, failed } = await restoreRelay(relay, choice === 'alt' ? 'merge' : 'replace');
+  const slow = failed ? { duration: 8000 } : {};
   if (choice === 'alt') {
     const merged = mergeStates(state, incoming);
     setState(merged, 'import');
-    toast(`Merged — ${merged.apps.length} apps total`);
+    toast(`Merged — ${merged.apps.length} apps total${relayText}`, slow);
   } else {
     setState(incoming, 'import');
-    toast(`Restored ${incoming.apps.length} apps`);
+    toast(`Restored ${incoming.apps.length} apps${relayText}`, slow);
   }
 }
 
