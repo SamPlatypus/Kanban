@@ -193,7 +193,10 @@ const tests = {
     const q = await p.open();
     const ids = [p.page, q].map(x => inRelay(x, ({ relay }) => [relay.book.me, relay.book.people.map(y => y.id)]));
     same(await ids[0], await ids[1], 'the same people in both');
-    await Promise.all([[p.page, 'left'], [q, 'right']].map(([x, body]) => inRelay(x, ({ relay, edit, byTitle, me }, body) => relay.save({ records: edit(byTitle('Both'), { body }, me) }), body)));
+    // Both edits are made before either is saved. Otherwise a quick tab can be heard first, and the other edit then rightly follows it.
+    const sides = [[p.page, 'left'], [q, 'right']];
+    await Promise.all(sides.map(([x, body]) => inRelay(x, ({ edit, byTitle, me }, body) => { window.__edited = edit(byTitle('Both'), { body }, me); }, body)));
+    await Promise.all(sides.map(([x]) => inRelay(x, ({ relay }) => relay.save({ records: window.__edited }))));
     const both = ({ conflict, byTitle }) => (conflict(byTitle('Both')) || []).map(v => v.data.body).sort();
     for (const x of [p.page, q]) await until(x, ({ relay }) => relay.book.live('note')[0].versions.length === 3);
     for (const x of [p.page, q]) same(await inRelay(x, both), ['left', 'right']);
