@@ -2,6 +2,7 @@
 import { confirmDialog, h, icon, openSheet, switchEl, toast } from '../../js/ui.js';
 import { conflict, create, dataOf, edit, isDeleted } from '../core/records.js';
 import { inSpace, removeSpace, undoRemoval } from '../core/notes.js';
+import { memoryIn } from '../core/memory.js';
 import { sameName } from '../core/util.js';
 import { attempt, byName, count, smallBtn } from './parts.js';
 import { openCompare } from './versions.js';
@@ -45,15 +46,16 @@ export function spacesSheet(rl) {
   openSheet({ title: 'Spaces', body: list, footer: h('button', { class: 'btn', onclick: () => editSpace(rl) }, icon('plus', 'sm'), 'New space'), onClose: () => stop() });
 
   async function drop(id) {
-    const r = rl.book.get(id), { name } = dataOf(r), notes = inSpace(rl.book, id);
+    const r = rl.book.get(id), { name } = dataOf(r), notes = inSpace(rl.book, id), memory = memoryIn(rl.book, id), holds = notes.length + memory.length;
+    const what = [notes.length ? count(notes.length, 'note') : '', memory.length ? count(memory.length, 'memory entry', 'memory entries') : ''].filter(Boolean).join(' and ');
     const how = await confirmDialog({
-      title: `Delete ${name}?`, danger: true, confirm: notes.length ? 'Delete its notes too' : 'Delete', alt: notes.length ? 'Move them to General' : undefined,
-      message: notes.length ? `There ${notes.length === 1 ? 'is 1 note' : `are ${notes.length} notes`} in it.${rl.book.isPrivate(r) ? ' In General they are not private any more.' : ''}` : 'It is empty.',
+      title: `Delete ${name}?`, danger: true, confirm: notes.length ? 'Delete its notes too' : holds ? 'Delete its memory too' : 'Delete', alt: notes.length ? 'Move them to General' : holds ? 'Keep it for the whole studio' : undefined,
+      message: holds ? `There ${(notes.length || memory.length) === 1 ? 'is' : 'are'} ${what} in it.${notes.length && memory.length ? ' If the notes move, the memory applies to the whole studio.' : ''}${rl.book.isPrivate(r) ? ` ${notes.length ? 'In General they are' : 'There it is'} not private any more.` : ''}` : 'It is empty.',
     });
     if (!how || isDeleted(rl.book.get(id))) return;
     const changes = removeSpace(rl.book, id, rl.meta(), { withNotes: how === true });
     const before = changes.map(x => rl.book.get(x.id));
     rl.save(changes);
-    toast(`Deleted ${name}`, how === true || !notes.length ? { action: 'Undo', onAction: () => rl.save(undoRemoval(rl.book, before, rl.meta())) } : undefined);
+    toast(`Deleted ${name}`, how === true || !holds ? { action: 'Undo', onAction: () => rl.save(undoRemoval(rl.book, before, rl.meta())) } : undefined);
   }
 }

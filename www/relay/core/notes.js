@@ -2,16 +2,23 @@
 import { conflict, create, current, dataOf, edit, history, isDeleted, restore } from './records.js';
 import { mergeRecord } from './merge.js';
 import { plainText } from './markdown.js';
+import { memoryIn, rivals } from './memory.js';
 import { RelayError } from './util.js';
 
 const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
 const cut = (s, max) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
+/** The written parts of a handoff, in order, and what they are called. */
+export const PARTS = [['goal', 'Goal'], ['done', 'Done so far'], ['need', 'What is needed']];
+const mainText = (d) => d.body || d.need || d.goal || d.done || d.text || ''; // of a handoff, what is asked
+/** All that a note, handoff, comment or memory entry says, as one text. */
+export const wholeText = (d) => d.body ?? d.text ?? PARTS.filter(([k]) => d[k]?.trim()).map(([k, name]) => `## ${name}\n${d[k].trim()}`).join('\n\n');
+
 /** A note's title, or the start of its text when it has none. */
-export const titleOf = (d) => d.title || cut(oneLine(plainText(d.body || d.goal || '', 300).trim().split('\n')[0]), 80) || 'Untitled';
+export const titleOf = (d) => d.title || cut(oneLine(plainText(mainText(d), 300).trim().split('\n')[0]), 80) || 'Untitled';
 /** The start of its text on one line, without what already serves as the title. */
 export function previewOf(d, max = 160) {
-  const lines = plainText(d.body || d.goal || '', max * 2).trim().split('\n');
+  const lines = plainText(mainText(d), max * 2).trim().split('\n');
   return cut(oneLine((d.title ? lines : lines.slice(1)).join(' ')), max);
 }
 
@@ -38,6 +45,8 @@ const latest = (a, b) => b.at - a.at;
 /**
  * The Relay view, in its order: what needs the owner (a reply to review, two
  * versions to choose from, something unread), what waits on others, the rest.
+ * Memory is listed only where it needs a choice: two versions of an entry, or
+ * two entries that took the place of the same one.
  * @param {{ unread?: Set<string>, space?: string|null }} [opts] space: only this one
  * @returns {{ needs: object[], waiting: object[], rest: object[] }} of { record, data, at, comments, why }
  */
@@ -48,7 +57,12 @@ export function inbox(book, { unread = new Set(), space = null } = {}) {
     const x = item(book, r, unread);
     out[x.why.length ? 'needs' : x.data.status === 'waiting' ? 'waiting' : 'rest'].push(x);
   }
-  if (space === null) for (const r of book.live('space')) if (conflict(r)) out.needs.push({ record: r, data: dataOf(r), at: current(r).at, comments: 0, why: ['conflict'] });
+  if (space === null) {
+    const choose = (r) => out.needs.push({ record: r, data: dataOf(r), at: current(r).at, comments: 0, why: ['conflict'] });
+    const split = book.live('space', 'memory').filter(conflict);
+    split.forEach(choose);
+    for (const [first] of rivals(book)) if (!split.includes(first)) choose(first);
+  }
   out.needs.sort(latest); out.waiting.sort(latest);
   out.rest.sort((a, b) => (b.data.pinned === true) - (a.data.pinned === true) || latest(a, b));
   return out;
@@ -58,12 +72,14 @@ export const notesFor = (book, appId, unread = new Set()) => book.live('note', '
 
 // ---------------- versions ----------------
 const TICK = /^([ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)[xX](?=\])/gm;
-/** The versions worth looking back at, latest first. One that only ticked a box or pinned the note is not. */
+const unticked = (s) => s?.replace(TICK, '$1 ');
+/** The versions worth looking back at, latest first. One that only ticked a box, pinned the note or moved a handoff on is not. */
 export function editions(record) {
   const out = [];
   let last = null;
   for (const v of history(record)) {
-    const says = JSON.stringify({ ...v.data, pinned: false, body: v.data.body?.replace(TICK, '$1 ') });
+    const { pinned, status, ...d } = v.data;
+    const says = JSON.stringify({ ...d, body: unticked(d.body), goal: unticked(d.goal), done: unticked(d.done), need: unticked(d.need) });
     if (says !== last) out.push(v);
     last = says;
   }
@@ -76,9 +92,9 @@ export function ownLines(source, others) {
 }
 /** End a conflict by putting the texts of all sides below each other. */
 export function joined(sides) {
-  const texts = [...new Set(sides.filter(x => !x.deleted).map(x => x.data.body))];
-  const first = sides.find(x => !x.deleted);
-  return { ...first.data, body: texts.join('\n\n---\n\n') };
+  const alive = sides.filter(x => !x.deleted).map(x => x.data), out = { ...alive[0] };
+  for (const k of ['body', 'text', ...PARTS.map(([part]) => part)]) if (k in out) out[k] = [...new Set(alive.map(d => d[k]))].filter(s => s.trim()).join('\n\n---\n\n');
+  return out;
 }
 
 // ---------------- removing ----------------
@@ -91,11 +107,12 @@ export function undoRemoval(book, before, meta) {
 
 /** Everything in a space that would be left without one. Either side of a conflict counts. */
 export const inSpace = (book, id) => book.live('note', 'handoff').filter(r => (conflict(r) || [current(r)]).some(h => h.data.space === id));
-/** Delete a space. Its notes move to General, or go with it. */
+/** Delete a space. Its notes move to General and its memory applies to the whole studio, or both go with it. */
 export function removeSpace(book, id, meta, { withNotes = false } = {}) {
-  const notes = inSpace(book, id);
-  const moved = withNotes ? notes.flatMap(r => removeNote(book, r.id, meta))
-    : notes.map(r => (conflict(r) || [current(r)]).filter(h => !h.deleted && h.data.space === id).reduce((out, h) => edit(out, { space: '' }, meta, h.v), r));
+  const notes = inSpace(book, id), memory = memoryIn(book, id);
+  const move = (r, to) => (conflict(r) || [current(r)]).filter(h => !h.deleted && h.data.space === id).reduce((out, h) => edit(out, to, meta, h.v), r);
+  const moved = withNotes ? [...notes, ...memory].flatMap(r => removeNote(book, r.id, meta))
+    : [...notes.map(r => move(r, { space: '' })), ...memory.map(r => move(r, { scope: 'studio', space: '' }))];
   return [book.removal(book.get(id), meta), ...moved];
 }
 
@@ -108,14 +125,18 @@ export function readDraft(saved, start) {
   return out;
 }
 /**
- * Save what was typed over version `base` of a note. If the note was deleted
- * meanwhile, the text becomes a new note, so that it is not lost.
+ * Save what was typed over version `base` of a note, or of whatever `make`
+ * makes. If something else about it changed since (it was pinned, or a handoff
+ * moved on), that stays. If it was deleted, the text becomes a new one, so
+ * that it is not lost.
  * @returns {{ record: object, anew: boolean }}
  */
-export function saveNote(book, id, data, meta, base) {
+export function saveNote(book, id, data, meta, base, make = (d, m) => create('note', d, m)) {
   const r = id ? book.get(id) : null;
   if (r && !isDeleted(r)) {
-    try { return { record: edit(r, data, meta, base), anew: false }; } catch (e) { if (!(e instanceof RelayError) || e.code !== 'gone') throw e; }
+    const from = r.versions.find(v => v.v === base)?.data, now = current(r);
+    const untouched = from && !conflict(r) && Object.keys(data).every(k => JSON.stringify(from[k]) === JSON.stringify(now.data[k]));
+    try { return { record: edit(r, data, meta, untouched ? now.v : base), anew: false }; } catch (e) { if (!(e instanceof RelayError) || e.code !== 'gone') throw e; }
   }
-  return { record: create('note', data, meta), anew: !!id };
+  return { record: make(data, meta), anew: !!id };
 }

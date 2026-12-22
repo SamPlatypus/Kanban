@@ -4,8 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { conflict, create, current, dataOf, edit, history, isDeleted } from '../../www/relay/core/records.js';
 import { mergeRecord } from '../../www/relay/core/merge.js';
-import { editions, inbox, inSpace, joined, notesFor, ownLines, previewOf, readDraft, removeNote, removeSpace, saveNote, shownSpace, titleOf, undoRemoval } from '../../www/relay/core/notes.js';
+import { editions, inbox, inSpace, joined, notesFor, ownLines, previewOf, readDraft, removeNote, removeSpace, saveNote, shownSpace, titleOf, undoRemoval, wholeText } from '../../www/relay/core/notes.js';
 import { insertBlock, markLines, nextItem, wrap } from '../../www/relay/core/compose.js';
+import { accept, addReply, markSent, newHandoff } from '../../www/relay/core/handoff.js';
+import { activeMemory, replaceEntry } from '../../www/relay/core/memory.js';
 import { parse } from '../../www/relay/core/markdown.js';
 import { json, phone } from './helpers.mjs';
 
@@ -119,6 +121,16 @@ test('a draft from a file fills in only fields of the right kind', () => {
   assert.deepEqual(readDraft({ title: 'T', body: 5, to: 'x', app: { id: 'a', name: 'A' }, by: null, more: 1 }, start), { ...start, title: 'T', app: { id: 'a', name: 'A' } });
 });
 
+test('pinning a note or sharing a handoff while it is being edited is not a second version', () => {
+  const p = phone('Dana', GROK), r = p.add('note', { title: 'T', body: 'one' }), h = handoff(p, { title: 'H', goal: 'G' });
+  p.put(edit(r, { pinned: true }, p.by()));
+  p.put(markSent(p.book, h.id, { text: 'brief', via: 'share' }, p.by()));
+  const note = saveNote(p.book, r.id, { title: 'T', body: 'two' }, p.by(), r.versions[0].v).record;
+  const later = saveNote(p.book, h.id, { title: 'H', goal: 'G2' }, p.by(), h.versions[0].v).record;
+  assert.deepEqual([conflict(note), conflict(later)], [null, null]);
+  assert.deepEqual([dataOf(note).body, dataOf(note).pinned, dataOf(later).goal, dataOf(later).status], ['two', true, 'G2', 'waiting']);
+});
+
 test('saving over an older version keeps both; over a deleted note it makes a new one', () => {
   const p = phone('Dana'), r = p.add('note', { title: 'T', body: 'one' }), base = current(r).v;
   p.put(edit(r, { body: 'two' }, p.by()));
@@ -175,4 +187,78 @@ test('a table and a section are inserted as Markdown that Relay reads', () => {
   const section = parse(plain(insert('a\n|- one\n- two|\nb', 'section')));
   assert.deepEqual(section.map(b => b.t), ['para', 'details', 'para']);
   assert.deepEqual(section[1].blocks.map(b => b.t), ['list']);
+});
+
+// ---------------- handoffs and memory in the same places ----------------
+const GROK = [{ id: 'grok', name: 'Grok', kind: 'agent' }];
+const handoff = (p, d) => p.put(newHandoff(p.book, { recipient: 'grok', ...d }, p.by()));
+
+test('a handoff is called by its title or by what it says first', () => {
+  const p = phone('Dana', GROK), d = (x) => dataOf(handoff(p, x));
+  assert.equal(titleOf(d({ title: 'Store text', goal: 'Get listed' })), 'Store text');
+  assert.equal(titleOf(d({ need: '- [ ] A **short** text\nand more' })), titleOf({ body: '- [ ] A **short** text' }));
+  assert.equal(titleOf(d({})), 'Untitled');
+  assert.equal(previewOf(d({ title: 'Store text', goal: 'Get listed', need: 'Words' })), 'Words', 'what is asked says more than what it is for');
+  assert.equal(titleOf(d({ goal: 'Get listed', need: 'Words' })), 'Words');
+  assert.equal(wholeText(d({ goal: 'Get listed\n', need: 'Words' })), '## Goal\nGet listed\n\n## What is needed\nWords');
+  assert.equal(titleOf({ text: 'The app is free\nfor now' }), 'The app is free');
+});
+
+test("looking back at a handoff skips the steps of its life, and shows what was written", () => {
+  const p = phone('Dana', GROK), h = handoff(p, { title: 'Store text', goal: 'Get listed' });
+  p.put(markSent(p.book, h.id, { text: 'brief', via: 'share' }, p.by()));
+  p.put(addReply(p.book, h.id, 'Done!', p.by('grok')).records);
+  p.put(edit(p.get(h.id), { goal: 'Get listed by May' }, p.by()));
+  p.put(accept(p.book, h.id, p.by()));
+  assert.deepEqual(editions(p.get(h.id)).map(v => v.data.goal), ['Get listed by May', 'Get listed']);
+});
+
+test('two versions of a handoff or an entry become one text of both, part by part', () => {
+  const p = phone('Dana', GROK), h = handoff(p, { title: 'T', goal: 'Same', need: 'One', done: '' });
+  const two = mergeRecord(edit(h, { need: 'Two' }, p.by()), edit(h, { need: 'Three', done: 'New' }, p.by()));
+  const d = joined(conflict(two));
+  assert.deepEqual([d.goal, d.need, d.done], ['Same', 'Two\n\n---\n\nThree', 'New'], 'an empty side adds nothing');
+  const m = p.add('memory', { text: 'A' });
+  assert.equal(joined(conflict(mergeRecord(edit(m, { text: 'B' }, p.by()), edit(m, { text: 'C' }, p.by())))).text, 'B\n\n---\n\nC');
+});
+
+test('memory is listed only where it needs a choice, once', () => {
+  const p = phone('Dana'), a = p.add('memory', { text: 'A' }), other = p.add('memory', { text: 'X' }), s = p.add('space', { name: 'S' });
+  const needs = (opts) => inbox(p.book, opts).needs.map(x => x.data.text);
+  assert.deepEqual(needs(), []);
+  p.put(replaceEntry(a, { text: 'B' }, p.by())); p.put(replaceEntry(a, { text: 'C' }, p.by()));
+  assert.equal(needs().length, 1, 'two entries for the same one are one thing to choose');
+  p.put(mergeRecord(edit(other, { text: 'Y' }, p.by()), edit(other, { text: 'Z' }, p.by())));
+  assert.deepEqual(needs().length, 2);
+  assert.deepEqual(needs({ space: s.id }), [], 'not in the list of one space');
+});
+
+test("deleting a space: its memory applies to the whole studio, or goes along", () => {
+  for (const withNotes of [false, true]) {
+    const p = phone('Dana', GROK), s = p.add('space', { name: 'S', private: true }), t = p.add('space', { name: 'T' });
+    const m = p.add('memory', { text: 'Ours', scope: 'space', space: s.id }), h = handoff(p, { title: 'H', space: s.id });
+    const old = p.add('memory', { text: 'Old', scope: 'space', space: s.id }); p.put(replaceEntry(old, { text: 'New', scope: 'studio' }, p.by()));
+    const theirs = p.add('memory', { text: 'Theirs', scope: 'space', space: t.id });
+    const before = removeSpace(p.book, s.id, p.by(), { withNotes }).map(r => p.get(r.id));
+    p.put(removeSpace(p.book, s.id, p.by(), { withNotes }));
+    assert.equal(dataOf(p.get(theirs.id)).space, t.id);
+    if (withNotes) {
+      assert.ok([m, h, old].every(r => isDeleted(p.get(r.id))));
+      assert.ok(p.book.isPrivate(p.get(m.id)), 'the deletion of something private stays private');
+      p.put(undoRemoval(p.book, before, p.by()));
+      assert.deepEqual([dataOf(p.get(m.id)).text, dataOf(p.get(m.id)).space, dataOf(p.get(h.id)).title], ['Ours', s.id, 'H']);
+    } else {
+      assert.deepEqual([dataOf(p.get(m.id)).scope, dataOf(p.get(m.id)).space, dataOf(p.get(h.id)).space], ['studio', '', '']);
+      assert.ok(!activeMemory(p.book).some(r => r.id === old.id), 'a replaced entry stays replaced');
+    }
+  }
+});
+
+test('typing over a handoff that was deleted meanwhile makes a new one, with a code of its own', () => {
+  const p = phone('Dana', GROK), h = handoff(p, { title: 'H' }), base = h.versions[0].v;
+  const make = (d, m) => newHandoff(p.book, d, m);
+  assert.equal(saveNote(p.book, h.id, { goal: 'G' }, p.by(), base, make).record.id, h.id);
+  p.put(p.book.removal(h, p.by()));
+  const { record, anew } = saveNote(p.book, h.id, { title: 'H', goal: 'G' }, p.by(), base, make);
+  assert.ok(anew && record.type === 'handoff' && dataOf(record).code && dataOf(record).code !== dataOf(h).code);
 });

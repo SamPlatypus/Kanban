@@ -3,12 +3,29 @@
 // An entry is replaced by a newer one that names it (`replaces`), so the old
 // one does not change and two phones cannot disagree about it. It stays in the
 // history and out of every brief, also when the newer entry is deleted later.
-import { create, dataOf, heads, isProposed, MEMORY_KINDS } from './records.js';
+import { conflict, create, current, dataOf, edit, heads, isProposed, MEMORY_KINDS } from './records.js';
 
-/** The ids of the entries that a newer one has replaced. */
+/** The id of the entry this one took the place of. A deletion still knows it. */
+const replacedBy = (r) => (dataOf(r) || heads(r)[0]?.data)?.replaces;
+/** The ids in a circle of entries that each replaced the next, or []. It happens when two phones settle a choice the opposite way. */
+function circle(book, r) {
+  const ids = [];
+  for (let x = r; x && !ids.includes(x.id);) {
+    ids.push(x.id);
+    const to = replacedBy(x);
+    if (to === r.id) return ids;
+    x = to && book.get(to);
+  }
+  return [];
+}
+/** The ids of the entries that a newer one has replaced. In a circle nobody replaced the others, only what came before it. */
 export function replacedIds(book) {
   const out = new Set();
-  for (const r of book.all('memory')) if (!isProposed(r)) for (const h of heads(r)) if (h.data?.replaces && h.data.replaces !== r.id) out.add(h.data.replaces);
+  for (const r of book.all('memory')) {
+    if (isProposed(r)) continue;
+    const ring = circle(book, r);
+    for (const v of ring.length ? r.versions : heads(r)) if (v.data?.replaces && !ring.includes(v.data.replaces)) out.add(v.data.replaces);
+  }
   return out;
 }
 
@@ -32,11 +49,39 @@ export function memoryFor(book, { app = null, space = '' }) {
 export function rivals(book) {
   const by = new Map();
   for (const r of activeMemory(book)) {
-    const old = dataOf(r).replaces;
+    const old = circle(book, r).sort()[0] || dataOf(r).replaces;
     if (old) by.set(old, [...(by.get(old) || []), r]);
   }
   return [...by.values()].filter(list => list.length > 1);
 }
+/** What all of them took the place of, before anyone chose. */
+function rootOf(list) {
+  const ids = list.map(r => r.id);
+  return list.flatMap(r => r.versions).map(v => v.data?.replaces).find(id => id && !ids.includes(id)) ?? null;
+}
+/** Settle rivals: one stays in force, and the others go into its history. Returns what changed. */
+export function settle(list, keep, meta) {
+  const order = [keep, ...list.filter(r => r.id !== keep.id)], root = rootOf(list);
+  return order.map((r, i) => edit(r, { replaces: order[i + 1]?.id ?? root }, meta));
+}
+/** Settle rivals: all stay in force, next to each other. */
+export const keepAll = (list, meta) => list.map((r, i) => edit(r, { replaces: i ? null : rootOf(list) }, meta));
+
+/** The entries this one took the place of, the latest first. Deleted ones are left out. */
+export function olderEntries(book, record) {
+  const out = [], seen = new Set([record.id]);
+  for (let id = dataOf(record)?.replaces; id && !seen.has(id);) {
+    seen.add(id);
+    const r = book.get(id);
+    if (r && dataOf(r)) out.push(r);
+    id = r && replacedBy(r);
+  }
+  return out;
+}
+/** The entries that took the place of this one; more than one when two phones each replaced it. */
+export const newerEntries = (book, id) => book.live('memory').filter(r => r.id !== id && dataOf(r).replaces === id);
+/** Everything that applies to one space, replaced entries included. Either side of a conflict counts. */
+export const memoryIn = (book, space) => book.live('memory').filter(r => (conflict(r) || [current(r)]).some(h => !h.deleted && h.data.scope === 'space' && h.data.space === space));
 
 /** The newer entry that takes the place of `record`. It applies to the same things unless `patch` says otherwise. */
 export function replaceEntry(record, patch, meta) {

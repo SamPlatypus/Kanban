@@ -2,9 +2,10 @@
 // makes sense without anything else. The owner sees and edits exactly this
 // text before it leaves the phone.
 import { conflict, dataOf } from './records.js';
-import { memoryFor } from './memory.js';
+import { memoryFor, rivals } from './memory.js';
 import { repliesTo } from './handoff.js';
 import { cleanReply } from './reply.js';
+import { titleOf } from './notes.js';
 import { fenceStart, fenceEnds } from './markdown.js';
 
 /**
@@ -51,7 +52,7 @@ const quoted = (who, body) => `--- ${who}'s answer starts here ---\n${closeFence
  *   short: only the follow-up, for a chat that already has the rest.
  * @returns {{ ok: true, text: string, code: string, memory: string[], warnings: { kind: string, ids?: string[], left?: number }[] }
  *   | { ok: false, reason: 'private' }}
- *   warnings: 'conflict' (two versions of something in it), 'app-gone', 'cut' (an earlier answer was shortened), 'long'.
+ *   warnings: 'conflict' (two versions of something in it), 'rivals' (two entries for the same thing), 'app-gone', 'cut' (an earlier answer was shortened), 'long'.
  */
 export function buildBrief(book, record, { app = null, followUp = '', short = false, limit = BRIEF_LIMIT } = {}) {
   if (book.isPrivate(record)) return { ok: false, reason: 'private' };
@@ -71,6 +72,10 @@ export function buildBrief(book, record, { app = null, followUp = '', short = fa
   const memory = memoryFor(book, { app: d.app, space: d.space });
   const unsettled = [record, ...memory].filter(conflict).map(r => r.id);
   if (unsettled.length) warnings.push({ kind: 'conflict', ids: unsettled });
+  for (const list of rivals(book)) {
+    const ids = list.filter(r => memory.includes(r)).map(r => r.id);
+    if (ids.length > 1) warnings.push({ kind: 'rivals', ids });
+  }
   if (d.app && !app) warnings.push({ kind: 'app-gone' });
 
   const head = [`# ${d.title || 'Handoff'}`];
@@ -92,7 +97,7 @@ export function buildBrief(book, record, { app = null, followUp = '', short = fa
   const before = d.follows ? book.get(d.follows) : null;
   if (before && dataOf(before) && !book.isPrivate(before)) {
     const x = lastAnswer(before);
-    if (x) answers.push({ title: `Earlier work: ${dataOf(before).title || 'handoff'}`, ...x });
+    if (x) answers.push({ title: `Earlier work: ${titleOf(dataOf(before))}`, ...x });
   }
   if (followUp.trim()) {
     const x = lastAnswer(record);

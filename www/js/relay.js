@@ -4,10 +4,10 @@
 // with the board's, and gives the board's backup, erase and save-on-exit what
 // they need. If Relay does not open, the board works as usual and says so
 // where it matters. The screens (relay/ui) get the board through `host`.
-import { getState, onChange } from './store.js';
+import { getState, onChange, update } from './store.js';
 import { debounce, h, icon, toast } from './ui.js';
-import { ago, fmtDateTime } from './model.js';
-import { openDetail } from './actions.js';
+import { ago, dueInfo, filePaths, fmtDate, fmtDateTime, logEvent, nextTask, stageById, touch, VERIFY } from './model.js';
+import { changesSheet, openDetail } from './actions.js';
 import { toScheduleBoard } from './schedata.js';
 
 /** Relay's store, null until its code is loaded. */
@@ -36,13 +36,66 @@ export const flushRelay = () => relay?.flush();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushRelay(); });
 window.addEventListener('pagehide', () => flushRelay());
 
+// ---------------- what a handoff takes from the board, and gives back ----------------
+const appBy = (id) => getState().apps.find(a => a.id === id);
+/** The facts for a brief. Empty ones are left out there. */
+function facts(id) {
+  const s = getState(), a = appBy(id);
+  if (!a) return null;
+  const st = stageById(s, a.stage), due = dueInfo(s, a), v = a.verification;
+  return {
+    id: a.id, name: a.name,
+    facts: [
+      ['Pitch', a.tagline], ['Stage', st.name + (a.archived ? ' (archived)' : a.paused ? ' (paused)' : '')], ['Blocked', a.blocked], ['Next step', a.next],
+      ['Due', due && `${fmtDate(a.targetDate, { year: true })} (${due.label})`], ['Category', a.category], ['Platforms', a.platforms.join(', ')], ['Monetization', a.monetization],
+      ['Version', a.version], ['Package', a.packageId], ['Repository', a.github], ['Files', filePaths(a).join(', ')], ['Links', a.links.map(l => `${l.label} ${l.url}`).join(', ')],
+      ['PM review', v?.status && [VERIFY[v.status].label, v.notes?.trim()].filter(Boolean).join(': ')],
+    ],
+    criteria: { title: st.name, items: (a.checklists[a.stage] || []).map(x => ({ text: x.text, done: x.done })) },
+  };
+}
+/** What a handoff could start with: where the app is going, what was done lately, and its next step. */
+function suggest(id) {
+  const s = getState(), a = appBy(id);
+  if (!a) return null;
+  const st = stageById(s, a.stage), to = s.stages[s.stages.indexOf(st) + 1], next = a.next || nextTask(a)?.text || '';
+  const ticked = (a.checklists[a.stage] || []).filter(x => x.done).map(x => `- ${x.text}`);
+  const wrote = a.history.filter(e => e.type === 'note' && !e.relay).slice(-3).reverse().map(e => `- ${fmtDate(e.t)}: ${e.text.replace(/\s*\n\s*/g, ' ')}`);
+  return { goal: to && !st.done ? `Get ${a.name} from ${st.name} to ${to.name}.` : '', done: [...ticked, ...wrote].join('\n'), need: next };
+}
+function log(id, text, key) { update(s => { const a = s.apps.find(x => x.id === id); if (a) { logEvent(a, { type: 'note', text, relay: key }); touch(a); } }); }
+function unlog(key) {
+  const written = (a) => a.history.some(e => e.relay === key);
+  if (getState().apps.some(written)) update(s => { for (const a of s.apps) if (written(a)) { a.history = a.history.filter(e => e.relay !== key); touch(a); } });
+}
+const native = () => window.SlipwayNative;
+/** @type {import('../relay/ways/index.js').Device} */
+const device = {
+  canShare: () => !!(native()?.share || navigator.share),
+  async share(title, text) {
+    if (native()?.share) { native().share(title, text); return true; } // Android does not say what became of it
+    try { await navigator.share({ title, text }); return true; } catch (e) { if (e?.name === 'AbortError') return false; throw e; }
+  },
+  async copy(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* some WebViews refuse it; the old way needs a selection */ }
+    const el = h('textarea', { value: text, readonly: true, style: 'position:fixed;opacity:0' }), had = document.activeElement;
+    document.body.append(el);
+    el.select();
+    const ok = document.execCommand('copy');
+    el.remove(); had?.focus?.({ preventScroll: true });
+    if (!ok) throw new Error('The clipboard is not available');
+    return true;
+  },
+};
+
 // ---------------- screens ----------------
 const about = (a) => ({ id: a.id, name: a.name, emoji: a.emoji, color: a.color, archived: !!a.archived });
 /** @type {Omit<import('../relay/ui/index.js').RelayHost, 'store'>} */
 const host = {
   apps: () => getState().apps.filter(a => !a.archived).map(about).sort((a, b) => a.name.localeCompare(b.name)),
-  app: (id) => { const a = getState().apps.find(x => x.id === id); return a ? about(a) : null; },
+  app: (id) => { const a = appBy(id); return a ? about(a) : null; },
   openApp: (id) => openDetail(id),
+  facts, suggest, log, unlog, device, changeApp: changesSheet,
   syncPeople: () => syncPeople(),
   ago, date: fmtDateTime,
 };
@@ -79,11 +132,14 @@ export function renderRelay(view) {
   open();
 }
 export function searchRelay(q) { query = q; ui?.search(q); }
-/** Write a new note, from the add button. */
-export async function newRelayNote() {
+async function withScreens(fn) {
   const u = await screens();
-  if (u) u.newNote(); else toast("Relay can't open right now");
+  if (u) fn(u); else toast("Relay can't open right now");
 }
+/** Write a new note, from the add button. */
+export const newRelayNote = () => withScreens(u => u.newNote());
+/** Hand an app to someone, from its card. */
+export const handOffApp = (id) => withScreens(u => u.handOff(id));
 /** How many things in Relay need the owner; fn runs whenever that may have changed. */
 export const relayCount = () => ui?.count() || 0;
 export function onRelayCount(fn) { onCount = fn; }

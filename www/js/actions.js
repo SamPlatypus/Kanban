@@ -7,7 +7,7 @@ import {
   ymd, dueInfo, assignees, joinAssignees, emptyVerification, fmtDate, DAY,
 } from './model.js';
 
-let hooks = { openDetail: () => {} };
+let hooks = { openDetail: () => {}, handOff: () => {} };
 export function configure(h2) { hooks = { ...hooks, ...h2 }; }
 export const openDetail = (id, opts) => hooks.openDetail(id, opts);
 
@@ -194,6 +194,7 @@ export async function cardMenu(id) {
     { sep: true },
     { label: 'Due date…', value: 'due', icon: 'calendar', hint: app.targetDate ? fmtDate(app.targetDate) : '' },
     { label: 'Assign to…', value: 'assign', icon: 'bot', hint: assignees(app).join(', ') },
+    { label: 'Hand off…', value: 'handoff', icon: 'share' },
     { label: 'PM verification…', value: 'verify', icon: 'shield', hint: app.verification?.status === 'pass' ? 'Pass' : app.verification?.status === 'fail' ? 'Fail' : '' },
     { label: app.focus ? 'Unpin from Focus' : 'Pin to Focus', value: 'focus', icon: 'star' },
     { label: app.time.running ? 'Stop timer' : 'Start timer', value: 'timer', icon: app.time.running ? 'stop' : 'timer' },
@@ -209,6 +210,7 @@ export async function cardMenu(id) {
   else if (v.startsWith('move:')) moveApp(id, v.slice(5));
   else if (v === 'due') dueDateSheet(id);
   else if (v === 'assign') assignSheet([id]);
+  else if (v === 'handoff') hooks.handOff(id);
   else if (v === 'verify') openDetail(id, { panel: 'verify' });
   else if (v === 'focus') toggleFocus(id);
   else if (v === 'timer') toggleTimer(id);
@@ -217,6 +219,44 @@ export async function cardMenu(id) {
   else if (v === 'dup') duplicateApp(id);
   else if (v === 'archive') archiveApp(id);
   else if (v === 'delete') deleteApp(id);
+}
+
+// ---------------- Changes after an answer ----------------
+/** What an answer from the AI team may lead to on the app. Nothing changes unless it is picked here. `text`: what was selected in the answer. */
+export async function changesSheet(id, text = '') {
+  const app = find(getState(), id);
+  if (!app) return;
+  const open = openCriteria(app);
+  const what = await menuSheet({ title: `Update ${app.name}`, items: [
+    open.length ? { label: 'Tick criteria…', value: 'tick', icon: 'checklist', hint: `${open.length} open` } : null,
+    { label: 'Set the next step…', value: 'next', icon: 'arrowRight' },
+    { label: 'Add to the devlog…', value: 'log', icon: 'history' },
+    { label: 'Assign to…', value: 'assign', icon: 'bot', hint: assignees(app).join(', ') },
+  ].filter(Boolean) });
+  const save = (label, said, fn) => { update(s => { const a = find(s, id); if (a) { fn(a); touch(a); } }, { undo: label }); undoToast(said); };
+  if (what === 'tick') tickSheet(app, open, (ids) => save('tick criteria', `Ticked ${ids.size} of ${app.name}`, (a) => { for (const list of Object.values(a.checklists)) for (const x of list) if (ids.has(x.id)) x.done = true; }));
+  else if (what === 'next') {
+    const v = await promptDialog({ title: 'Next step', value: text.replace(/\s+/g, ' ').slice(0, 200) || app.next || '', placeholder: 'What happens next', confirm: 'Set' });
+    if (v != null) save('next step', v.trim() ? 'Next step set' : 'Next step cleared', (a) => { if (v.trim()) a.next = v.trim(); else delete a.next; });
+  } else if (what === 'log') {
+    const v = await promptDialog({ title: 'Devlog entry', value: text, placeholder: 'What changed, what you learned…', multiline: true, confirm: 'Add entry' });
+    if (v?.trim()) save('devlog entry', 'Devlog entry added', (a) => logEvent(a, { type: 'note', text: v.trim() }));
+  } else if (what === 'assign') assignSheet([id]);
+}
+function tickSheet(app, open, done) {
+  const ids = new Set();
+  const row = (x) => {
+    const el = h('button', { class: 'check', role: 'checkbox', 'aria-checked': 'false', style: 'width:100%;text-align:left;background:none;border-width:1px 0 0', onclick: () => {
+      if (!ids.delete(x.id)) ids.add(x.id);
+      el.classList.toggle('done', ids.has(x.id)); el.setAttribute('aria-checked', String(ids.has(x.id)));
+      haptic(8);
+    } }, h('span', { class: 'box' }, icon('check', 'xs')), h('span', { class: 'ctext' }, x.text));
+    return el;
+  };
+  const sheet = openSheet({
+    title: `Open in ${stageById(getState(), app.stage).name}`, body: h('div', { class: 'checklist' }, open.map(row)),
+    footer: [h('button', { class: 'btn ghost', onclick: () => sheet.close() }, 'Cancel'), h('button', { class: 'btn primary', onclick: () => { sheet.close(); if (ids.size) done(ids); } }, 'Done')],
+  });
 }
 
 // ---------------- Due date & assignment sheets ----------------

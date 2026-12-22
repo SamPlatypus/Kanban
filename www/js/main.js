@@ -15,7 +15,7 @@ import { configure, quickAdd } from './actions.js';
 import { filter, isFiltering, matches, openFilterSheet, renderFilterBar, filterCount } from './filters.js';
 import { sampleState } from './seed.js';
 import { importBackup } from './io.js';
-import { startRelay, flushRelay, renderRelay, searchRelay, newRelayNote, relayCount, onRelayCount } from './relay.js';
+import { startRelay, flushRelay, renderRelay, searchRelay, newRelayNote, handOffApp, relayCount, onRelayCount } from './relay.js';
 import { initNetwork, renderNetwork, hideNetwork, focusMapSearch } from './network.js';
 import { initSchedule, renderSchedule, hideSchedule, leaveSchedule } from './schedule.js';
 
@@ -33,7 +33,7 @@ const VIEWS = {
 };
 const SEARCH = {
   apps: { hint: 'Search apps, tags, notes…', text: () => filter.q, set: (q) => { filter.q = q; renderNow(); } },
-  relay: { hint: 'Search notes and comments…', text: () => '', set: searchRelay },
+  relay: { hint: 'Search notes and memory…', text: () => '', set: searchRelay },
 };
 const navKeys = () => Object.keys(VIEWS).filter(k => VIEWS[k].nav !== false);
 /** The views of the pipeline, switched from the top bar. */
@@ -49,6 +49,7 @@ configure({
   openDetail: (id, opts) => openDetail(id, opts),
   closeDetail: (id) => closeDetail(id),
   refresh: () => renderNow(),
+  handOff: (id) => handOffApp(id),
 });
 
 // ---------------- Theme ----------------

@@ -35,24 +35,26 @@ export function spaceMark(rl, d) {
 /** An app as it is on the board now, or what is known of one that is not on it. */
 export const appOf = (rl, ref) => ref && (rl.host.app(ref.id) || { ...ref, name: ref.name || 'An app', emoji: '', missing: true });
 
-const TAGS = { review: ['acc', 'Reply to review'], conflict: ['warn', 'Two versions'] };
+const STATUS = { draft: ['', 'Draft'], waiting: ['info', 'Waiting for a reply'], review: ['acc', 'Reply to review'], accepted: ['good', 'Accepted'], cancelled: ['', 'Cancelled'] };
+/** Where a handoff stands. */
+const statusTag = (rl, d) => h('span', { class: `tag ${STATUS[d.status][0]}` }, d.status === 'waiting' && d.recipient ? `Waiting for ${nameOf(rl, d.recipient)}` : STATUS[d.status][1]);
 /**
- * A note in a list. `x` is an item of core/notes.js.
+ * A note or a handoff in a list. `x` is an item of core/notes.js.
  * @param {{ onclick: () => void, text?: Node[], app?: boolean }} opts text: instead of the preview. app: false leaves out the app
  */
 export function noteRow(rl, x, { onclick, text, app: withApp = true }) {
   const { record: r, data: d } = x, app = appOf(rl, d.app), unread = x.why.includes('unread');
-  const about = [author(rl, r.created), withApp && app ? app.name : null, d.to?.length ? `to ${d.to.map(id => nameOf(rl, id)).join(', ')}` : null];
+  const about = [author(rl, r.created), withApp && app ? app.name : null, d.to?.length ? `to ${d.to.map(id => nameOf(rl, id)).join(', ')}` : d.recipient && d.status !== 'waiting' ? `to ${nameOf(rl, d.recipient)}` : null];
   const preview = text || previewOf(d);
   return h('button', { class: 'rl-row' + (unread ? ' unread' : ''), dataset: { id: r.id }, onclick },
-    h('span', { class: 'em' }, (withApp && app?.emoji) || icon(d.pinned ? 'pin' : 'note')),
+    h('span', { class: 'em' }, (withApp && app?.emoji) || icon(d.pinned ? 'pin' : d.status ? 'share' : 'note')),
     h('span', { class: 'main' },
       h('span', { class: 'top' }, unread ? h('span', { class: 'dot', role: 'img', 'aria-label': 'Unread' }) : null, h('span', { class: 'nm' }, titleOf(d)), h('span', { class: 'when' }, rl.host.ago(x.at))),
       preview.length ? h('span', { class: 'pre' }, preview) : null,
       h('span', { class: 'sub' }, about.filter(Boolean).join(' · '), spaceMark(rl, d),
         x.comments ? h('span', { class: 'said', 'aria-label': count(x.comments, 'comment') }, icon('comment', 'xs'), x.comments) : null,
         rl.store.drafts.has(`note:${r.id}`) ? h('span', { class: 'tag' }, 'Unsaved changes') : null,
-        x.why.filter(w => TAGS[w]).map(w => h('span', { class: `tag ${TAGS[w][0]}` }, TAGS[w][1])))));
+        d.status ? statusTag(rl, d) : null, x.why.includes('conflict') ? h('span', { class: 'tag warn' }, 'Two versions') : null)));
 }
 export const section = (title, n) => h('div', { class: 'sec-h' }, h('h3', null, title), h('span', { class: 'n' }, n));
 export const banner = (ic, text, ...buttons) => h('div', { class: 'banner rl-banner' }, h('span', { class: 'ic' }, icon(ic)), h('div', { class: 'txt' }, text), ...buttons);
@@ -65,7 +67,7 @@ function choices(rl, chosen, withMe) {
   return people.filter(p => is.has(p.id) || (!p.gone && (withMe || p.id !== me)));
 }
 const chip = (rl) => (p) => ({ value: p.id, label: nameOf(rl, p.id) });
-async function peopleSheet(rl, { title, hint, chosen, withMe = false, single = false }) {
+async function peopleSheet(rl, { title, hint, chosen, withMe = false, single = false, later, onLater }) {
   await rl.host.syncPeople();
   return new Promise((resolve) => {
     let picked = [...new Set(chosen.map(id => rl.book.person(id)?.id).filter(Boolean))], done = false;
@@ -84,20 +86,26 @@ async function peopleSheet(rl, { title, hint, chosen, withMe = false, single = f
       title,
       body: h('div', null, hint ? h('p', { class: 'msg' }, hint) : null, group('People', 'human'), group('AI team', 'agent'),
         all.length ? null : h('p', { class: 'msg' }, 'There is no one else yet. Add people in Schedule, or your AI team in Settings.')),
-      footer: single ? null : h('button', { class: 'btn primary', onclick: () => { done = true; sheet.close(); } }, 'Done'),
+      footer: later ? h('button', { class: 'btn ghost', onclick: () => { picked = []; done = true; onLater(); sheet.close(); } }, later) : single ? null : h('button', { class: 'btn primary', onclick: () => { done = true; sheet.close(); } }, 'Done'),
       onClose: () => resolve(done ? picked : null),
     });
   });
 }
 /** The people a note is for: their ids, or null if nothing was chosen. */
 export const pickPeople = (rl, chosen) => peopleSheet(rl, { title: 'Who is it for?', chosen });
+/** Who a handoff is for: their id, '' for no one yet, or null if nothing was chosen. */
+export async function pickRecipient(rl, chosen) {
+  let later = false;
+  const p = await peopleSheet(rl, { title: 'Hand off to', chosen: chosen ? [chosen] : [], single: true, later: 'Decide later', onLater: () => { later = true; } });
+  return p && (p[0] ?? (later ? '' : chosen));
+}
 /** Who wrote it, or null. */
 export async function pickAuthor(rl, by) {
   const p = await peopleSheet(rl, { title: 'Who wrote it?', hint: 'For something you paste in for someone else. It will say that you pasted it.', chosen: [by], withMe: true, single: true });
   return p && (p[0] ?? by);
 }
 /** { app } with the app or null for none, or undefined if nothing was chosen. */
-export function pickApp(rl, chosen) {
+export function pickApp(rl, chosen, { none = true } = {}) {
   return new Promise((resolve) => {
     let result;
     const take = (app) => { result = { app }; sheet.close(); };
@@ -106,7 +114,7 @@ export function pickApp(rl, chosen) {
     const draw = () => {
       const q = input.value.trim().toLowerCase();
       const apps = rl.host.apps().filter(a => a.name.toLowerCase().includes(q));
-      list.replaceChildren(q ? '' : option('No app', icon('close', 'sm'), null, !chosen), ...apps.map(a => option(a.name, a.emoji, { id: a.id, name: a.name }, a.id === chosen?.id)),
+      list.replaceChildren(q || !none ? '' : option('No app', icon('close', 'sm'), null, !chosen), ...apps.map(a => option(a.name, a.emoji, { id: a.id, name: a.name }, a.id === chosen?.id)),
         apps.length ? '' : h('p', { class: 'msg' }, q ? 'No app with that name.' : 'There are no apps on the board yet.'));
     };
     const input = h('input', { class: 'input', type: 'search', placeholder: 'Find an app…', 'aria-label': 'Find an app', oninput: () => draw() });
@@ -115,10 +123,10 @@ export function pickApp(rl, chosen) {
   });
 }
 /** The id of a space ('' for General), 'new' to make one, or null. */
-export const pickSpace = (rl, chosen) => menuSheet({
+export const pickSpace = (rl, chosen, { general = true } = {}) => menuSheet({
   title: 'Space',
   items: [
-    { label: 'General', icon: 'inbox', value: '', current: !chosen },
+    ...(general ? [{ label: 'General', icon: 'inbox', value: '', current: !chosen }] : []),
     ...rl.book.live('space').sort(byName).map(r => ({ label: dataOf(r).name, icon: rl.book.isPrivate(r) ? 'lock' : 'folder', value: r.id, current: r.id === chosen })),
     { sep: true }, { label: 'New space…', icon: 'plus', value: 'new' },
   ],

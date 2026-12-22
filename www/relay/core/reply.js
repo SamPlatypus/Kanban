@@ -85,6 +85,7 @@ export function cleanReply(text, code) {
       const start = out.length ? fenceStart(out.at(-1)) : null;
       if (start && i + 1 < lines.length && fenceEnds(lines[i + 1], start)) { out.pop(); i++; } // the code alone in a fence: the fence goes too
       else if (fenceStart(l)) out.push(fenceStart(l).mark); // the code next to the opening of a fence
+      else if (out.length && !out.at(-1).trim() && lines[i + 1]?.trim() === '') i++; // it stood in a paragraph of its own: one gap is enough
     }
     lines = out;
   }

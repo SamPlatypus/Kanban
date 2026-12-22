@@ -30,7 +30,7 @@ export const sentFor = (book, id) => entries(book, id, 'sent');
 
 /** The status that follows from what is in the thread. */
 function statusFrom(book, id, without = null) {
-  const last = sentFor(book, id).filter(r => r.id !== without).at(-1), replies = repliesTo(book, id).length;
+  const last = sentFor(book, id).filter(r => r.id !== without).at(-1), replies = repliesTo(book, id).filter(r => r.id !== without).length;
   if (!replies) return last ? 'waiting' : 'draft';
   // `after` is how many replies there were when it was sent: none since then means still waiting.
   return last && dataOf(last).after >= replies ? 'waiting' : 'review';
@@ -39,7 +39,7 @@ function statusFrom(book, id, without = null) {
 /** The brief was given to the share sheet, the clipboard, the mail app or a file. Keeps the exact text. */
 export function markSent(book, id, { text, via, ask = '' }, meta) {
   const r = book.get(id);
-  if (book.isPrivate(r)) throw new RelayError('This handoff is in a private space, so it stays on this phone.', 'private');
+  if (book.isPrivate(r)) throw new RelayError('This handoff is in a private space, so it stays on this device.', 'private');
   return [
     edit(r, { status: 'waiting' }, meta),
     create('comment', { note: id, kind: 'sent', body: text, via, to: dataOf(r).recipient, ask, after: repliesTo(book, id).length }, meta),
@@ -66,6 +66,12 @@ export function addReply(book, id, text, meta) {
   const r = book.get(id);
   const next = current(r) ? edit(r, { status: 'review' }, { ...meta, by: meta.entered ?? meta.by }) : r;
   return { records: next === r ? [reply] : [next, reply] };
+}
+
+/** Delete an answer. When it was the one to review, the handoff waits for a reply again. */
+export function removeReply(book, reply, meta) {
+  const r = book.get(dataOf(reply).note), gone = book.removal(reply, meta);
+  return dataOf(r)?.status === 'review' ? [edit(r, { status: statusFrom(book, r.id, reply.id) }, meta), gone] : [gone];
 }
 
 function move(book, id, status, meta) {

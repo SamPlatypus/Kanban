@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { authorLine, removePerson, renamePerson, syncRoster, verdictFor } from '../../www/relay/core/people.js';
-import { activeMemory, memoryFor, replaceEntry, rivals, scopeFrom } from '../../www/relay/core/memory.js';
-import { dataOf } from '../../www/relay/core/records.js';
+import { activeMemory, keepAll, memoryFor, newerEntries, olderEntries, replaceEntry, rivals, scopeFrom, settle } from '../../www/relay/core/memory.js';
+import { dataOf, edit } from '../../www/relay/core/records.js';
+import { mergeRecord } from '../../www/relay/core/merge.js';
 import { phone } from './helpers.mjs';
 
 const agent = (name) => ({ name, kind: 'agent', role: 'agent', skills: [] });
@@ -102,6 +103,43 @@ test('two entries that replaced the same one are pointed out', () => {
   p.put(replaceEntry(old, { text: 'C' }, p.by()));
   assert.deepEqual(rivals(p.book)[0].map(r => dataOf(r).text).sort(), ['B', 'C']);
   assert.equal(activeMemory(p.book).length, 2);
+});
+
+test('choosing between them keeps the others in the history, or keeps all in force', () => {
+  for (const all of [false, true]) {
+    const p = phone('Dana'), old = p.add('memory', { text: 'A' });
+    for (const text of ['B', 'C', 'D']) p.put(replaceEntry(old, { text }, p.by()));
+    const [list] = rivals(p.book), c = list.find(r => dataOf(r).text === 'C');
+    p.put(all ? keepAll(list, p.by()) : settle(list, c, p.by()));
+    assert.deepEqual(rivals(p.book), []);
+    assert.deepEqual(activeMemory(p.book).map(r => dataOf(r).text).sort(), all ? ['B', 'C', 'D'] : ['C'], 'and never the one they replaced');
+    if (!all) assert.deepEqual(olderEntries(p.book, p.get(c.id)).map(r => dataOf(r).text).sort(), ['A', 'B', 'D']);
+  }
+});
+
+test('two phones that choose the opposite way ask again, and lose nothing', () => {
+  const p = phone('Dana'), old = p.add('memory', { text: 'A' });
+  const b = p.put(replaceEntry(old, { text: 'B' }, p.by())), c = p.put(replaceEntry(old, { text: 'C' }, p.by())), [list] = rivals(p.book);
+  const here = settle(list, b, p.by()), there = settle(list, c, p.by());
+  for (const r of [...here, ...there]) p.put(mergeRecord(p.get(r.id), r));
+  const texts = () => activeMemory(p.book).map(r => dataOf(r).text).sort();
+  assert.deepEqual(texts(), ['B', 'C'], 'not neither of them, and not the old one');
+  const [again] = rivals(p.book);
+  assert.equal(again.length, 2);
+  p.put(settle(again, p.get(c.id), p.by()));
+  assert.deepEqual([texts(), rivals(p.book)], [['C'], []]);
+  assert.deepEqual(olderEntries(p.book, p.get(c.id)).map(r => dataOf(r).text), ['B', 'A']);
+});
+
+test('an entry knows what it replaced and what replaced it, also around a gap or a loop', () => {
+  const p = phone('Dana'), a = p.add('memory', { text: 'A' }), b = p.put(replaceEntry(a, { text: 'B' }, p.by())), c = p.put(replaceEntry(b, { text: 'C' }, p.by()));
+  const older = (r) => olderEntries(p.book, r).map(x => dataOf(x).text);
+  assert.deepEqual([older(c), older(a)], [['B', 'A'], []]);
+  assert.deepEqual(newerEntries(p.book, a.id).map(r => r.id), [b.id]);
+  p.put(edit(p.get(a.id), { replaces: c.id }, p.by()));
+  assert.deepEqual(older(c), ['B', 'A'], 'a loop ends');
+  p.put(p.book.removal(p.get(b.id), p.by()));
+  assert.deepEqual(older(c), ['A'], 'a deleted entry has nothing to show, and does not hide the ones before it');
 });
 
 test('memory saved from a private note stays in its space unless the owner says otherwise', () => {

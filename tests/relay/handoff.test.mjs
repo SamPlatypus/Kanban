@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanReply, findCodes, hasCode, matchReply, newCode } from '../../www/relay/core/reply.js';
-import { accept, addReply, cancel, canMove, markSent, newHandoff, nextHandoff, reopen, repliesTo, sentFor, undoSent } from '../../www/relay/core/handoff.js';
+import { accept, addReply, cancel, canMove, markSent, newHandoff, nextHandoff, removeReply, reopen, repliesTo, sentFor, undoSent } from '../../www/relay/core/handoff.js';
 import { buildBrief } from '../../www/relay/core/brief.js';
 import { dataOf, edit, history } from '../../www/relay/core/records.js';
 import { replaceEntry } from '../../www/relay/core/memory.js';
@@ -65,6 +65,7 @@ test('the code and the fence around an answer are taken off for reading, and not
     b => `${CODE}\n\n${b}`, b => `**Relay code: ${CODE}**\n${b}`, b => `\`\`\`\n${CODE}\n\`\`\`\n${b}`, b => `${b}\n\n${CODE}`, b => `\`\`\`\`markdown\n${CODE}\n${b}\n\`\`\`\``,
     b => `\`\`\`md\n${CODE}\n${b}\n\`\`\``, b => `\r\n${CODE}\r\n${b.replace(/\n/g, '\r\n')}\r\n`,
   ]) assert.equal(cleanReply(wrap(body), CODE), body, JSON.stringify(wrap('…')));
+  assert.equal(cleanReply(`Sure!\n\n**${CODE}**\n\n${body}`, CODE), `Sure!\n\n${body}`, 'no double gap where it was');
   assert.equal(cleanReply(`Here you go (${CODE}): do it`, CODE), `Here you go (${CODE}): do it`, 'a sentence keeps its words');
   const two = '```js\na()\n```\ntext\n```js\nb()\n```';
   assert.equal(cleanReply(two, CODE), two, 'separate code blocks are not one big fence');
@@ -140,6 +141,17 @@ test('backing out of a share, sending back, and changing the mind', () => {
   assert.ok(history(p.get(h.id)).length > 8, 'every step is in the history');
 });
 
+test('deleting the answer to review makes the handoff wait again, unless there is another one', () => {
+  const { p, h } = studio(), status = () => dataOf(p.get(h.id)).status;
+  p.put(markSent(p.book, h.id, { text: 'brief', via: 'share' }, p.by()));
+  p.put(addReply(p.book, h.id, 'one', p.by('grok')).records); p.put(addReply(p.book, h.id, 'two', p.by('grok')).records);
+  const [one, two] = repliesTo(p.book, h.id);
+  p.put(removeReply(p.book, two, p.by())); assert.equal(status(), 'review');
+  p.put(removeReply(p.book, one, p.by())); assert.equal(status(), 'waiting');
+  p.put(addReply(p.book, h.id, 'three', p.by('grok')).records); p.put(accept(p.book, h.id, p.by()));
+  p.put(removeReply(p.book, repliesTo(p.book, h.id)[0], p.by())); assert.equal(status(), 'accepted', 'what was accepted stays so');
+});
+
 test('a follow-up carries the last answer, or only the question for a chat that has the rest', () => {
   const { p, h } = studio();
   p.put(markSent(p.book, h.id, { text: 'brief', via: 'share' }, p.by()));
@@ -161,6 +173,11 @@ test('a brief says when something about it needs a look', () => {
   p.put(replaceEntry(old, { text: 'New fact' }, p.by()));
   const b = buildBrief(p.book, h, { app: facts });
   assert.ok(b.text.includes('New fact') && !b.text.includes('Old fact'));
+
+  const second = p.put(replaceEntry(old, { text: 'Newer fact' }, p.by()));
+  const [w] = buildBrief(p.book, h, { app: facts }).warnings;
+  assert.deepEqual([w.kind, w.ids.length], ['rivals', 2]);
+  p.put(p.book.removal(second, p.by()));
 
   const m = p.add('memory', { kind: 'fact', text: 'Red', scope: 'studio' });
   const other = edit(m, { text: 'Blue' }, p.by()), mine = edit(m, { text: 'Green' }, p.by());

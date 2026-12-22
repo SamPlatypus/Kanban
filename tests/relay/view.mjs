@@ -240,7 +240,7 @@ const tests = {
     await inRelay(p.page, ({ relay, create, byTitle, me }) => relay.save({ records: [create('comment', { note: byTitle('Other').id, body: 'I would use **Room**' }, me)] }));
     await go(p.page);
     await p.page.evaluate(() => document.activeElement.blur()); await p.page.keyboard.press('/');
-    same(await p.page.getAttribute('#searchInput', 'placeholder'), 'Search notes and comments…');
+    same(await p.page.getAttribute('#searchInput', 'placeholder'), 'Search notes and memory…');
     await p.page.fill('#searchInput', 'room'); await p.page.waitForFunction(() => document.querySelectorAll('.relay .rl-row').length === 3 && document.querySelector('.relay mark'));
     same((await titles(p.page))[0], 'Room database', 'titles first');
     assert((await row(p.page, 'Other').innerText()).includes('You: I would use Room'), 'the comment that was found');
